@@ -9,8 +9,7 @@ try {
 const { phone, password } = req.body;
 
 const user = await prisma.user.findUnique({
-where: { phone },
-include: { retailer: true }
+  where: { phone }
 });
 
 if (!user) return res.status(404).json({ error: 'User not found' });

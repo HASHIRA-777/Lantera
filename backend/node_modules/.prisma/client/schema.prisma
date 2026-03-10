@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id         String    @id @default(uuid())
+  phone      String    @unique
+  password   String
+  role       String    @default("RETAILER")
+  retailerId String?
+  retailer   Retailer? @relation(fields: [retailerId], references: [id])
+  createdAt  DateTime  @default(now())
+}
+
+model Retailer {
+  id          String @id
+  name        String
+  phone       String
+  creditLimit Float
+  outstanding Float  @default(0)
+
+  users  User[]
+  orders Order[]
+  ledger LedgerEntry[]
+}
+
+model Product {
+  id            String         @id @default(uuid())
+  name          String
+  manufacturer  String
+  ptr           Float
+  stock         String         @default("IN_STOCK")
+  orderItems    OrderItem[]
+  createdAt     DateTime       @default(now())
+  picklistItems PicklistItem[]
+}
+
+model DispatchBatch {
+  id        String     @id @default(uuid())
+  createdAt DateTime   @default(now())
+  orders    Order[]
+  picklists Picklist[]
+}
+
+model Picklist {
+  id        Int      @id @default(autoincrement())
+  batchId   String
+  createdAt DateTime @default(now())
+
+  batch DispatchBatch  @relation(fields: [batchId], references: [id])
+  items PicklistItem[]
+}
+
+model PicklistItem {
+  id          Int    @id @default(autoincrement())
+  picklistId  Int
+  productId   String
+  requiredQty Int
+  pickedQty   Int    @default(0)
+
+  picklist Picklist @relation(fields: [picklistId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
+}
+
+model Order {
+  id         String   @id @default(uuid())
+  retailerId String
+  retailer   Retailer @relation(fields: [retailerId], references: [id])
+
+  totalValue    Float
+  status        String
+  paymentStatus String
+  dispatchSlot  String
+
+  batchId String?
+  batch   DispatchBatch? @relation(fields: [batchId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  items OrderItem[]
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  quantity  Int
+  price     Float
+}
+
+model LedgerEntry {
+  id          String   @id @default(uuid())
+  retailerId  String
+  retailer    Retailer @relation(fields: [retailerId], references: [id])
+  amount      Float
+  type        String
+  referenceId String?
+  createdAt   DateTime @default(now())
+}
