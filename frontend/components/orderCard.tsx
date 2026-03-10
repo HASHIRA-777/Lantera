@@ -11,6 +11,7 @@ type Order = {
   id: number
   retailer: string
   value: number
+  status: string
   items: OrderItem[]
 }
 
@@ -28,14 +29,31 @@ export default function OrderCard({ order }: { order: Order }) {
       <div className="flex justify-between items-center">
 
         <div>
-          <p className="font-semibold text-slate-800">
-            Order #{order.id}
-          </p>
 
-          <p className="text-sm text-slate-500">
-            {order.retailer}
-          </p>
-        </div>
+  <div className="flex items-center gap-3">
+
+    <p className="font-semibold text-lg">
+      Order #{order.id}
+    </p>
+
+    <span
+  className={`text-xs px-2 py-1 rounded-full
+    ${order.status === "NEW" ? "bg-blue-100 text-blue-700" : ""}
+    ${order.status === "BATCHED" ? "bg-indigo-100 text-indigo-700" : ""}
+    ${order.status === "PICKING" ? "bg-amber-100 text-amber-700" : ""}
+    ${order.status === "READY" ? "bg-green-100 text-green-700" : ""}
+    ${order.status === "DISPATCHED" ? "bg-slate-200 text-slate-700" : ""}
+  `}
+>
+  {order.status}
+</span>
+  </div>
+
+  <p className="text-sm text-slate-500">
+    {order.retailer}
+  </p>
+
+</div>
 
         <div className="text-right">
 
