@@ -1,8 +1,9 @@
-import { Router } from 'express';
-import { pickProduct } from '../controllers/warehouse.controller';
+import { Router } from "express";
+import { pickItemController, executePicklistController } from "../controllers/warehouse.controller";
 
 const router = Router();
 
-router.post('/pick', pickProduct);
+router.patch("/pick/:id", pickItemController);
+router.post("/execute/:id", executePicklistController);
 
 export default router;

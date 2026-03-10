@@ -5,30 +5,22 @@ const prisma = new PrismaClient();
 async function main() {
 
   // PRODUCTS
-  await prisma.product.createMany({
-    data: [
-      {
-        id: "p1",
-        name: "Dolo 650 Tablet",
-        manufacturer: "Micro Labs",
-        ptr: 25.5,
-        stock: "500"
-      },
-      {
-        id: "p2",
-        name: "Crocin Advance",
-        manufacturer: "GSK",
-        ptr: 14.2,
-        stock: "300"
-      },
-      {
-        id: "p3",
-        name: "Azithral 500",
-        manufacturer: "Alembic",
-        ptr: 110,
-        stock: "200"
-      }
-    ]
+  const product1 = await prisma.product.create({
+    data: {
+      name: "Dolo 650 Tablet",
+      manufacturer: "Micro Labs",
+      ptr: 25.5,
+      stock: "500"
+    }
+  });
+
+  const product2 = await prisma.product.create({
+    data: {
+      name: "Crocin Advance",
+      manufacturer: "GSK",
+      ptr: 14.2,
+      stock: "300"
+    }
   });
 
   // RETAILER
@@ -46,15 +38,12 @@ async function main() {
 
   // BATCH
   const batch = await prisma.dispatchBatch.create({
-    data: {
-      id: "batch_1"
-    }
+    data: {}
   });
 
   // ORDER
   const order = await prisma.order.create({
     data: {
-      id: "o1",
       retailerId: retailer.id,
       batchId: batch.id,
       status: "pending",
@@ -69,18 +58,36 @@ async function main() {
     data: [
       {
         orderId: order.id,
-        productId: "p1",
+        productId: product1.id,
         quantity: 20,
         price: 25.5
       },
       {
         orderId: order.id,
-        productId: "p2",
+        productId: product2.id,
         quantity: 10,
         price: 14.2
       }
     ]
   });
+
+  // Product Batch
+ await prisma.productBatch.createMany({
+  data: [
+    {
+      productId: product1.id,
+      batchNo: "DL23A12",
+      expiryDate: new Date("2026-05-01"),
+      quantity: 500
+    },
+    {
+      productId: product2.id,
+      batchNo: "CR24B02",
+      expiryDate: new Date("2025-11-01"),
+      quantity: 300
+    }
+  ]
+});
 
   console.log("Seed completed successfully");
 }

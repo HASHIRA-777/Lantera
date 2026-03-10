@@ -3,7 +3,10 @@ import { buildPicklist } from '../services/picklist.service';
 
 export const generatePicklist = async (req: Request, res: Response) => {
   try {
-    const picklist = await buildPicklist();
+    const { batchId } = req.params;
+
+    const picklist = await buildPicklist(batchId);
+
     res.json(picklist);
   } catch (error) {
     console.error(error);
