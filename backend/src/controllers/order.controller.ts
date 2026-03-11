@@ -78,16 +78,29 @@ export const getRetailerOrders = async (req: Request, res: Response) => {
 
 export const getDistributorOrders = async (req: Request, res: Response) => {
   try {
+
     const orders = await prisma.order.findMany({
-      where: { status: { in: ['ORDER_PLACED', 'MERGED', 'PROCESSING'] } },
-      include: { items: { include: { product: true } }, retailer: true },
-      orderBy: { createdAt: 'desc' }
-    });
-    res.json(orders);
+      include: {
+        retailer: true,
+        items: true
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    })
+
+    res.json(orders)
+
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch distributor orders' });
+
+    console.error(error)
+
+    res.status(500).json({
+      error: "Failed to fetch orders"
+    })
+
   }
-};
+}
 
 export const updateOrderStatus = async (req: Request, res: Response) => {
   try {

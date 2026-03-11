@@ -1,5 +1,9 @@
 {
   "dependencies": {
     "node-fetch": "^3.3.2"
+  },
+  "devDependencies": {
+    "install": "^0.13.0",
+    "typescript": "^5.9.3"
   }
 }

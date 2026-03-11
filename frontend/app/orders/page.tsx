@@ -1,63 +1,77 @@
-import Topbar from "@/components/topbar"
-import Sidebar from "@/components/sidebar"
+"use client"
+
+import { useEffect, useState } from "react"
 import OrderCard from "@/components/orderCard"
 
 export default function OrdersPage() {
 
-  const orders = [
-  {
-    id: 1832,
-    retailer: "Wellmed Pharmacy",
-    value: 4350,
-    status: "NEW",
-    items: [
-      { name: "Dolo 650 Tablet", qty: 20 },
-      { name: "Crocin Advance", qty: 10 }
-    ]
-  },
-  {
-    id: 1833,
-    retailer: "HealthPlus Pharmacy",
-    value: 2100,
-    status: "BATCHED",
-    items: [
-      { name: "Azithral 500", qty: 5 },
-      { name: "Crocin Advance", qty: 8 }
-    ]
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  // ===============================
+  // FETCH ORDERS FROM BACKEND
+  // ===============================
+
+  useEffect(() => {
+
+    const fetchOrders = async () => {
+
+      try {
+
+        const res = await fetch("http://localhost:5000/api/orders")
+
+        const data = await res.json()
+
+        setOrders(data)
+
+      } catch (error) {
+
+        console.error("Failed to fetch orders", error)
+
+      } finally {
+
+        setLoading(false)
+
+      }
+
+    }
+
+    fetchOrders()
+
+  }, [])
+
+  // ===============================
+  // LOADING STATE
+  // ===============================
+
+  if (loading) {
+    return <div className="text-slate-500">Loading orders...</div>
   }
-]
+
+  // ===============================
+  // PAGE UI
+  // ===============================
 
   return (
-    <div className="flex h-screen bg-slate-100">
 
-      <Sidebar />
+    <div className="max-w-6xl mx-auto">
 
-      <div className="flex-1 flex flex-col">
+      <h1 className="text-2xl font-semibold text-slate-800 mb-8">
+        Orders
+      </h1>
 
-        <Topbar />
+      <div className="space-y-5">
 
-        <main className="flex-1 overflow-y-auto p-10">
+        {orders.map((order: any) => (
 
-          <div className="max-w-6xl mx-auto">
+          <OrderCard key={order.id} order={order} />
 
-            <h1 className="text-2xl font-semibold text-slate-800 mb-8">
-              Orders
-            </h1>
-
-            <div className="space-y-5">
-
-              {orders.map(order => (
-                <OrderCard key={order.id} order={order} />
-              ))}
-
-            </div>
-
-          </div>
-
-        </main>
+        ))}
 
       </div>
 
     </div>
+
   )
+
 }
