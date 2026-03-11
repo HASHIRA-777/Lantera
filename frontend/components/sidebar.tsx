@@ -1,54 +1,79 @@
+"use client"
+
+import Link from "next/link"
 import {
   LayoutDashboard,
-  FileText,
+  ShoppingCart,
+  Package,
   Boxes,
-  ClipboardList,
   Truck,
-  Warehouse
+  Archive
 } from "lucide-react"
 
 export default function Sidebar() {
+
+  const item =
+    "flex items-center gap-3 p-2 rounded hover:bg-slate-100 cursor-pointer text-slate-700"
+
   return (
+
     <div className="w-60 h-screen bg-white border-r border-slate-200 p-5">
+
+      {/* LOGO */}
 
       <h1 className="text-xl font-semibold mb-8">
         Lantera
       </h1>
 
+      {/* NAVIGATION */}
+
       <div className="space-y-3 text-sm">
 
-        <div className="flex items-center gap-3 p-2 rounded hover:bg-slate-100 cursor-pointer">
+        {/* DASHBOARD */}
+
+        <Link href="/" className={item}>
           <LayoutDashboard size={18} />
           Dashboard
-        </div>
+        </Link>
 
-        <div className="flex items-center gap-3 p-2 rounded bg-slate-100 font-medium">
-          <FileText size={18} />
+        {/* ORDERS */}
+
+        <Link href="/orders" className={item}>
+          <ShoppingCart size={18} />
           Orders
-        </div>
+        </Link>
 
-        <div className="flex items-center gap-3 p-2 rounded hover:bg-slate-100 cursor-pointer">
-          <Boxes size={18} />
+        {/* BATCHES */}
+
+        <Link href="/batches" className={item}>
+          <Package size={18} />
           Batches
-        </div>
+        </Link>
 
-        <div className="flex items-center gap-3 p-2 rounded hover:bg-slate-100 cursor-pointer">
-          <ClipboardList size={18} />
+        {/* PICKLISTS */}
+
+        <Link href="/picklists" className={item}>
+          <Boxes size={18} />
           Picklists
-        </div>
+        </Link>
 
-        <div className="flex items-center gap-3 p-2 rounded hover:bg-slate-100 cursor-pointer">
+        {/* DISPATCH */}
+
+        <Link href="/dispatch" className={item}>
           <Truck size={18} />
           Dispatch
-        </div>
+        </Link>
 
-        <div className="flex items-center gap-3 p-2 rounded hover:bg-slate-100 cursor-pointer">
-          <Warehouse size={18} />
+        {/* INVENTORY */}
+
+        <Link href="/inventory" className={item}>
+          <Archive size={18} />
           Inventory
-        </div>
+        </Link>
 
       </div>
 
     </div>
+
   )
 }
