@@ -6,22 +6,49 @@ export const createOrder = async (req: Request, res: Response) => {
     const { retailerId, items, paymentMethod, dispatchSlot } = req.body;
 
     let totalValue = 0;
-    // Map the incoming cart items to Prisma's expected format
+
     const orderItemsData = items.map((item: any) => {
       const price = item.product.ptr;
       const quantity = item.qty;
       totalValue += price * quantity;
+
       return {
         productId: item.product.id,
-        quantity: quantity,
-        price: price
+        quantity,
+        price
       };
     });
 
     const isPayLater = paymentMethod === 'PAY_LATER';
 
-    // Execute order creation and ledger updates in a single transaction
     const result = await prisma.$transaction(async (tx) => {
+
+      const retailer = await tx.retailer.findUnique({
+        where: { id: retailerId },
+        select: { outstanding: true, creditLimit: true }
+      });
+
+      if (!retailer) {
+        throw new Error("Retailer not found");
+      }
+
+      // ------------------------------
+      // CREDIT LIMIT ENFORCEMENT
+      // ------------------------------
+
+      if (isPayLater) {
+
+        const projectedOutstanding =
+          retailer.outstanding + totalValue;
+
+        if (projectedOutstanding > retailer.creditLimit) {
+          throw new Error(
+            "Credit limit exceeded. Order cannot be placed."
+          );
+        }
+
+      }
+
       const order = await tx.order.create({
         data: {
           retailerId,
@@ -29,17 +56,20 @@ export const createOrder = async (req: Request, res: Response) => {
           dispatchSlot,
           paymentStatus: isPayLater ? 'PENDING' : 'PAID',
           status: 'ORDER_PLACED',
-          items: { 
-            create: orderItemsData // <--- Uses the mapped array
+          items: {
+            create: orderItemsData
           }
         },
         include: { items: true }
       });
 
       if (isPayLater) {
+
         await tx.retailer.update({
           where: { id: retailerId },
-          data: { outstanding: { increment: totalValue } }
+          data: {
+            outstanding: { increment: totalValue }
+          }
         });
 
         await tx.ledgerEntry.create({
@@ -50,31 +80,52 @@ export const createOrder = async (req: Request, res: Response) => {
             referenceId: order.id
           }
         });
+
       }
 
       return order;
     });
 
     res.status(201).json(result);
-  } catch (error) {
+
+  } catch (error: any) {
+
     console.error(error);
-    res.status(500).json({ error: 'Failed to create order' });
+
+    res.status(400).json({
+      error: error.message || 'Failed to create order'
+    });
+
   }
 };
 
+
 export const getRetailerOrders = async (req: Request, res: Response) => {
   try {
+
     const { id } = req.params;
+
     const orders = await prisma.order.findMany({
       where: { retailerId: id },
-      include: { items: { include: { product: true } } },
+      include: {
+        items: {
+          include: { product: true }
+        }
+      },
       orderBy: { createdAt: 'desc' }
     });
+
     res.json(orders);
+
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch retailer orders' });
+
+    res.status(500).json({
+      error: 'Failed to fetch retailer orders'
+    });
+
   }
 };
+
 
 export const getDistributorOrders = async (req: Request, res: Response) => {
   try {
@@ -87,37 +138,53 @@ export const getDistributorOrders = async (req: Request, res: Response) => {
       orderBy: {
         createdAt: "desc"
       }
-    })
+    });
 
-    res.json(orders)
+    res.json(orders);
 
   } catch (error) {
 
-    console.error(error)
+    console.error(error);
 
     res.status(500).json({
       error: "Failed to fetch orders"
-    })
+    });
 
   }
-}
+};
+
 
 export const updateOrderStatus = async (req: Request, res: Response) => {
   try {
+
     const { id } = req.params;
     const { status } = req.body;
 
-    const validStatuses = ['MERGED', 'PROCESSING', 'DISPATCHED', 'DELIVERED'];
+    const validStatuses = [
+      'MERGED',
+      'PROCESSING',
+      'DISPATCHED',
+      'DELIVERED'
+    ];
+
     if (!validStatuses.includes(status)) {
-      return res.status(400).json({ error: 'Invalid status update' });
+      return res.status(400).json({
+        error: 'Invalid status update'
+      });
     }
 
     const order = await prisma.order.update({
       where: { id },
       data: { status }
     });
+
     res.json(order);
+
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update order status' });
+
+    res.status(500).json({
+      error: 'Failed to update order status'
+    });
+
   }
 };
