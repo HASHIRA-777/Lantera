@@ -5,7 +5,7 @@ import OrderCard from "@/components/orderCard"
 
 export default function OrdersPage() {
 
-  const [orders, setOrders] = useState([])
+  const [orders, setOrders] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   // ===============================
@@ -18,15 +18,35 @@ export default function OrdersPage() {
 
       try {
 
-        const res = await fetch("http://localhost:5000/api/orders")
+        const API = process.env.NEXT_PUBLIC_API_URL
+
+        console.log("API URL:", API)
+
+        const res = await fetch(`${API}/api/orders`)
+
+        if (!res.ok) {
+          throw new Error(`API failed: ${res.status}`)
+        }
 
         const data = await res.json()
 
-        setOrders(data)
+        // Transform backend structure → UI structure
+        const formattedOrders = data.map((order: any) => ({
+          id: order.id,
+          retailer: order.retailer?.name || "Unknown Retailer",
+          value: order.totalValue,
+          status: order.status,
+          items: order.items.map((item: any) => ({
+            name: item.productId,
+            qty: item.quantity
+          }))
+        }))
+
+        setOrders(formattedOrders)
 
       } catch (error) {
 
-        console.error("Failed to fetch orders", error)
+        console.error("Failed to fetch orders:", error)
 
       } finally {
 
@@ -62,10 +82,8 @@ export default function OrdersPage() {
 
       <div className="space-y-5">
 
-        {orders.map((order: any) => (
-
+        {orders.map((order) => (
           <OrderCard key={order.id} order={order} />
-
         ))}
 
       </div>

@@ -12,8 +12,17 @@ import invoiceRoutes from "./routes/invoice.routes";
 
 
 dotenv.config();
+
 const app = express();
-app.use(cors());
+
+app.use(
+   cors({
+    origin: "*",
+    methods: ["GET", "POST", "PATCH", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+  })
+);
+
 app.use(express.json());
 
 app.use('/api/distributor', distributorRoutes);
@@ -29,7 +38,14 @@ app.get("/test", (req, res) => {
   res.send("Lantera test working");
 });
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-console.log(`Lantera API running on ${PORT}`);
+// File: backend/src/server.ts
+// Add this near other app.get routes, before app.listen:
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', time: new Date().toISOString() });
+});
+
+const PORT = Number(process.env.PORT) || 5000;
+
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Lantera API running on ${PORT}`);
 });
