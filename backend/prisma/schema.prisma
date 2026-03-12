@@ -13,20 +13,19 @@ model User {
   password   String
   role       String    @default("RETAILER")
   retailerId String?
-  retailer   Retailer? @relation(fields: [retailerId], references: [id])
   createdAt  DateTime  @default(now())
+  retailer   Retailer? @relation(fields: [retailerId], references: [id])
 }
 
 model Retailer {
-  id          String @id
+  id          String        @id
   name        String
   phone       String
   creditLimit Float
-  outstanding Float  @default(0)
-
-  users  User[]
-  orders Order[]
-  ledger LedgerEntry[]
+  outstanding Float         @default(0)
+  ledger      LedgerEntry[]
+  orders      Order[]
+  users       User[]
 }
 
 model Product {
@@ -35,111 +34,95 @@ model Product {
   manufacturer  String
   ptr           Float
   stock         String         @default("IN_STOCK")
-  orderItems    OrderItem[]
   createdAt     DateTime       @default(now())
-  batches       ProductBatch[]
+  orderItems    OrderItem[]
   picklistItems PicklistItem[]
+  batches       ProductBatch[]
 }
 
 model DispatchBatch {
-  id        String   @id @default(uuid())
-  status    String   @default("PENDING")
-
-  invoiceNumber String?
+  id            String     @id @default(uuid())
+  status        String     @default("PENDING")
+  createdAt     DateTime   @default(now())
   invoiceDate   DateTime?
+  invoiceNumber String?
   invoiceValue  Float?
-
-  createdAt DateTime @default(now())
-
-  orders    Order[]
-  picklists Picklist[]
+  orders        Order[]
+  picklists     Picklist[]
 }
 
 model Picklist {
-  id        Int      @id @default(autoincrement())
+  id        Int            @id @default(autoincrement())
   batchId   String
-  createdAt DateTime @default(now())
-
-  batch DispatchBatch  @relation(fields: [batchId], references: [id])
-  items PicklistItem[]
+  createdAt DateTime       @default(now())
+  batch     DispatchBatch  @relation(fields: [batchId], references: [id])
+  items     PicklistItem[]
 }
 
 model PicklistItem {
-  id          Int    @id @default(autoincrement())
+  id          Int      @id @default(autoincrement())
   picklistId  Int
   productId   String
   requiredQty Int
-  pickedQty   Int    @default(0)
-
-  picklist Picklist @relation(fields: [picklistId], references: [id])
-  product  Product  @relation(fields: [productId], references: [id])
+  pickedQty   Int      @default(0)
+  product     Product  @relation(fields: [productId], references: [id])
+  picklist    Picklist @relation(fields: [picklistId], references: [id])
 }
 
 model Order {
-  id         String   @id @default(uuid())
-  retailerId String
-  retailer   Retailer @relation(fields: [retailerId], references: [id])
-
+  id            String         @id @default(uuid())
+  retailerId    String
   totalValue    Float
   status        String
   paymentStatus String
   dispatchSlot  String
-
-  batchId String?
-  batch   DispatchBatch? @relation(fields: [batchId], references: [id])
-
-  createdAt DateTime @default(now())
-
-  items OrderItem[]
+  batchId       String?
+  createdAt     DateTime       @default(now())
+  batch         DispatchBatch? @relation(fields: [batchId], references: [id])
+  retailer      Retailer       @relation(fields: [retailerId], references: [id])
+  items         OrderItem[]
 }
 
 model OrderItem {
   id        String  @id @default(uuid())
   orderId   String
-  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId String
-  product   Product @relation(fields: [productId], references: [id])
   quantity  Int
   price     Float
+  product   Product @relation(fields: [productId], references: [id])
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
 }
 
 model LedgerEntry {
   id          String   @id @default(uuid())
   retailerId  String
-  retailer    Retailer @relation(fields: [retailerId], references: [id])
   amount      Float
   type        String
   referenceId String?
   createdAt   DateTime @default(now())
+  retailer    Retailer @relation(fields: [retailerId], references: [id])
 }
 
 model ProductBatch {
-  id         String   @id @default(uuid())
+  id         String          @id @default(uuid())
   productId  String
-  product    Product  @relation(fields: [productId], references: [id])
-
   batchNo    String
   expiryDate DateTime
   quantity   Int
-
-  rack       String?   // optional
-  shelf      String?   // optional
-  bin        String?   // optional
-
+  createdAt  DateTime        @default(now())
+  bin        String?
+  rack       String?
+  shelf      String?
+  product    Product         @relation(fields: [productId], references: [id])
   movements  StockMovement[]
-
-  createdAt  DateTime @default(now())
 }
 
 model StockMovement {
-  id         String   @id @default(uuid())
-
-  batchId    String
-  batch      ProductBatch @relation(fields: [batchId], references: [id])
-
-  quantity   Int
-  type       String
-  reference  String?
-
-  createdAt  DateTime @default(now())
+  id        String       @id @default(uuid())
+  batchId   String
+  quantity  Int
+  type      String
+  reference String?
+  createdAt DateTime     @default(now())
+  batch     ProductBatch @relation(fields: [batchId], references: [id])
 }

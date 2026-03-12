@@ -5,5 +5,8 @@
   "devDependencies": {
     "install": "^0.13.0",
     "typescript": "^5.9.3"
+  },
+  "scripts": {
+    "check": "bash scripts/lantera-check.sh"
   }
 }
