@@ -28,6 +28,10 @@ if (existing) {
     }
   });
 
+  if (groupedItems.length === 0) {
+  throw new Error("No order items found for this batch")
+}
+
   // 2️⃣ create picklist record
   const picklist = await prisma.picklist.create({
     data: {
