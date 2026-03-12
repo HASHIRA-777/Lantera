@@ -1,24 +1,39 @@
 import { Router } from "express";
 
-import authRoutes from "./auth.routes";
-import productRoutes from "./product.routes";
-import orderRoutes from "./order.routes";
-import ledgerRoutes from "./ledger.routes";
-import picklistRoutes from "./picklist.routes";
-import batchRoutes from "./batch.routes";
+import authRoutes from "../modules/auth/auth.routes";
+import productRoutes from "../modules/inventory/product.routes";
+import orderRoutes from "../modules/orders/order.routes";
+
+import ledgerRoutes from "../modules/finance/ledger.routes";
+import invoiceRoutes from "../modules/finance/invoice.routes";
+
+import batchRoutes from "../modules/batching/batch.routes";
+
+import picklistRoutes from "../modules/warehouse/picklist.routes";
+import warehouseRoutes from "../modules/warehouse/warehouse.routes";
+import dispatchRoutes from "../modules/warehouse/dispatch.routes";
+
+import distributorRoutes from "../modules/retailers/distributor.routes";
 
 const router = Router();
 
-// test route
-router.get("/test", (req, res) => {
+router.get("/test", (_req, res) => {
   res.send("Router is working");
 });
 
 router.use("/auth", authRoutes);
 router.use("/products", productRoutes);
-router.use("/ledger", ledgerRoutes);
-router.use("/orders/picklist", picklistRoutes);
-router.use("/orders/merge", batchRoutes);
 router.use("/orders", orderRoutes);
+
+router.use("/ledger", ledgerRoutes);
+router.use("/invoice", invoiceRoutes);
+
+router.use("/batch", batchRoutes);
+
+router.use("/picklist", picklistRoutes);
+router.use("/warehouse", warehouseRoutes);
+router.use("/dispatch", dispatchRoutes);
+
+router.use("/retailers", distributorRoutes);
 
 export default router;
