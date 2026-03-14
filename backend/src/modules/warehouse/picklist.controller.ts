@@ -8,8 +8,12 @@ export const generatePicklist = async (req: Request, res: Response) => {
     const picklist = await buildPicklist(batchId);
 
     res.json(picklist);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to generate picklist' });
-  }
+  } catch (error: any) {
+  console.error("Picklist generation error:", error);
+  res.status(500).json({
+    error: "Failed to generate picklist",
+    details: error.message
+  });
+}
+
 };

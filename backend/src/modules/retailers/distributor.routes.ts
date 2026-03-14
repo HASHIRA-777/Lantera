@@ -1,12 +1,18 @@
-import { Router } from 'express';
-import { getQueue } from './distributor.controller';
-import { authenticate } from '../middleware/auth.middleware';
-import { authorizeRole } from '../middleware/role.middleware';
+import express from "express";
+import { getQueue } from "./distributor.controller";
+import { authenticate } from "../../middleware/auth.middleware";
+import { authorizeRole } from "../../middleware/role.middleware";
 
-const router = Router();
+const router = express.Router();
 
-console.log("Distributor routes loaded");
-
-router.get('/queue', getQueue);
+/*
+  Distributor order queue
+*/
+router.get(
+  "/queue",
+  authenticate,
+  authorizeRole("DISTRIBUTOR"),
+  getQueue
+);
 
 export default router;

@@ -1,52 +1,37 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import OrderCard from "@/components/orderCard"
+
+const API = "/api"
 
 export default function OrdersPage() {
 
   const [orders, setOrders] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-
-  // ===============================
-  // FETCH ORDERS FROM BACKEND
-  // ===============================
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
 
-    const fetchOrders = async () => {
+    const loadOrders = async () => {
 
       try {
 
-        const API = process.env.NEXT_PUBLIC_API_URL
-
-        console.log("API URL:", API)
-
-        const res = await fetch(`${API}/api/orders`)
+        const res = await fetch(`${API}/orders`)
 
         if (!res.ok) {
-          throw new Error(`API failed: ${res.status}`)
+          throw new Error(`API error: ${res.status}`)
         }
 
         const data = await res.json()
 
-        // Transform backend structure → UI structure
-        const formattedOrders = data.map((order: any) => ({
-          id: order.id,
-          retailer: order.retailer?.name || "Unknown Retailer",
-          value: order.totalValue,
-          status: order.status,
-          items: order.items.map((item: any) => ({
-            name: item.productId,
-            qty: item.quantity
-          }))
-        }))
+        if (Array.isArray(data)) {
+          setOrders(data)
+        }
 
-        setOrders(formattedOrders)
+      } catch (err:any) {
 
-      } catch (error) {
-
-        console.error("Failed to fetch orders:", error)
+        console.error(err)
+        setError("Failed to load orders")
 
       } finally {
 
@@ -56,35 +41,64 @@ export default function OrdersPage() {
 
     }
 
-    fetchOrders()
+    loadOrders()
 
   }, [])
 
-  // ===============================
-  // LOADING STATE
-  // ===============================
-
-  if (loading) {
-    return <div className="text-slate-500">Loading orders...</div>
-  }
-
-  // ===============================
-  // PAGE UI
-  // ===============================
-
   return (
 
-    <div className="max-w-6xl mx-auto">
+    <div>
 
-      <h1 className="text-2xl font-semibold text-slate-800 mb-8">
+      <h1 className="text-2xl font-semibold mb-6">
         Orders
       </h1>
 
-      <div className="space-y-5">
+      <div className="bg-white rounded-lg border border-slate-200 p-6">
 
-        {orders.map((order) => (
-          <OrderCard key={order.id} order={order} />
-        ))}
+        {loading && (
+          <p className="text-slate-500">Loading orders...</p>
+        )}
+
+        {error && (
+          <p className="text-red-500">{error}</p>
+        )}
+
+        {!loading && !error && orders.length === 0 && (
+          <p className="text-slate-500">
+            No orders available
+          </p>
+        )}
+
+        {!loading && orders.length > 0 && (
+
+          <div className="space-y-4">
+
+            {orders.map((order:any) => (
+
+              <div
+                key={order.id}
+                className="border p-4 rounded-lg hover:bg-slate-50 transition"
+              >
+
+                <p className="font-medium">
+                  Retailer: {order.retailer?.name || "Unknown"}
+                </p>
+
+                <p className="text-sm text-slate-500">
+                  Status: {order.status}
+                </p>
+
+                <p className="text-sm text-slate-500">
+                  Items: {order.items?.length || 0}
+                </p>
+
+              </div>
+
+            ))}
+
+          </div>
+
+        )}
 
       </div>
 

@@ -7,27 +7,27 @@ dotenv.config();
 
 const app = express();
 
-app.use(
-  cors({
-    origin: "*",
-    methods: ["GET", "POST", "PATCH", "DELETE"],
-    allowedHeaders: ["Content-Type", "Authorization"]
-  })
-);
-
+/*
+  Middleware
+*/
+app.use(cors());
 app.use(express.json());
 
 /*
-  All API routes now go through the router
+  API routes
 */
 app.use("/api", routes);
 
-/* Test route */
+/*
+  Test route
+*/
 app.get("/test", (_req, res) => {
   res.send("Lantera test working");
 });
 
-/* Health check */
+/*
+  Health check
+*/
 app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
