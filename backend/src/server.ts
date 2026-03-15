@@ -2,10 +2,15 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import routes from "./routes";
+import { tenantMiddleware } from "./core/tenant/tenant.middleware";
 
 dotenv.config();
 
 const app = express();
+/*
+ TenantMiddleware
+*/
+app.use(tenantMiddleware);
 
 /*
   Middleware

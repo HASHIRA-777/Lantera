@@ -1,8 +1,14 @@
 import { Request, Response } from "express";
 import { prisma } from "../../core/db/prisma";
+import { tenantDb } from "../../core/db/tenantPrisma";
+
+/* ===============================
+   CREATE ORDER
+================================ */
 
 export const createOrder = async (req: Request, res: Response) => {
   try {
+
     const { retailerId, items, paymentMethod, dispatchSlot } = req.body;
 
     let totalValue = 0;
@@ -22,7 +28,7 @@ export const createOrder = async (req: Request, res: Response) => {
 
     const isPayLater = paymentMethod === "PAY_LATER";
 
-    const result = await prisma.$transaction(async (tx: any) => {
+    const result = await prisma.$transaction(async (tx) => {
 
       const retailer = await tx.retailer.findUnique({
         where: { id: retailerId },
@@ -37,7 +43,8 @@ export const createOrder = async (req: Request, res: Response) => {
         throw new Error("Retailer not found");
       }
 
-      const distributorId = retailer.distributorId;
+      const distributorId =
+        (req as any).tenant?.distributorId || retailer.distributorId;
 
       if (isPayLater) {
 
@@ -101,4 +108,105 @@ export const createOrder = async (req: Request, res: Response) => {
     });
 
   }
+};
+
+
+/* ===============================
+   GET RETAILER ORDERS
+================================ */
+
+export const getRetailerOrders = async (req: Request, res: Response) => {
+
+  try {
+
+    const { id } = req.params;
+
+    const distributorId = (req as any).tenant?.distributorId;
+    const db = tenantDb(distributorId);
+
+    const orders = await db.orders.findMany({
+      where: { retailerId: id },
+      include: {
+        items: {
+          include: { product: true }
+        }
+      },
+      orderBy: { createdAt: "desc" }
+    });
+
+    res.json(orders);
+
+  } catch (error) {
+
+    res.status(500).json({
+      error: "Failed to fetch retailer orders"
+    });
+
+  }
+
+};
+
+
+/* ===============================
+   GET DISTRIBUTOR ORDERS
+================================ */
+
+export const getDistributorOrders = async (req: Request, res: Response) => {
+
+  try {
+
+    const distributorId = (req as any).tenant?.distributorId;
+    const db = tenantDb(distributorId);
+
+    const orders = await db.orders.findMany({
+      include: {
+        retailer: true,
+        items: true
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    res.json(orders);
+
+  } catch (error) {
+
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to fetch orders"
+    });
+
+  }
+
+};
+
+
+/* ===============================
+   UPDATE ORDER STATUS
+================================ */
+
+export const updateOrderStatus = async (req: Request, res: Response) => {
+
+  try {
+
+    const { id } = req.params;
+    const { status } = req.body;
+
+    const order = await prisma.order.update({
+      where: { id },
+      data: { status }
+    });
+
+    res.json(order);
+
+  } catch (error) {
+
+    res.status(500).json({
+      error: "Failed to update order status"
+    });
+
+  }
+
 };
