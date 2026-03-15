@@ -22,9 +22,22 @@ export const createBatch = async (req: Request, res: Response) => {
       });
     }
 
+    // get distributor from first order
+    const firstOrder = await prisma.order.findUnique({
+      where: { id: orderIds[0] },
+      select: { distributorId: true }
+    });
+
+    if (!firstOrder) {
+      return res.status(404).json({
+        error: "Order not found"
+      });
+    }
+
     const batch = await prisma.dispatchBatch.create({
       data: {
-        status: "PENDING"
+        status: "PENDING",
+        distributorId: firstOrder.distributorId
       }
     });
 

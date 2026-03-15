@@ -2,7 +2,7 @@ import { prisma } from "../../core/db/prisma";
 
 export const executePicklist = async (picklistId: number) => {
 
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx: any) => {
 
     const items = await tx.picklistItem.findMany({
       where: { picklistId },
@@ -43,6 +43,7 @@ export const executePicklist = async (picklistId: number) => {
         await tx.stockMovement.create({
           data: {
             batchId: batch.id,
+            distributorId: batch.distributorId,
             quantity: -pickQty,
             type: "PICK",
             reference: `picklist:${picklistId}`
@@ -50,14 +51,13 @@ export const executePicklist = async (picklistId: number) => {
         });
 
         remaining -= pickQty;
-      }
 
-      const pickedAmount = item.requiredQty - remaining;
+      }
 
       await tx.picklistItem.update({
         where: { id: item.id },
         data: {
-          pickedQty: pickedAmount
+          pickedQty: item.requiredQty - remaining
         }
       });
 
@@ -65,36 +65,6 @@ export const executePicklist = async (picklistId: number) => {
         throw new Error(
           `Insufficient stock for product ${item.product.name}`
         );
-      }
-
-    }
-
-    // ---------------------------
-    // Check if picklist complete
-    // ---------------------------
-
-    const incompleteItems = await tx.picklistItem.count({
-      where: {
-        picklistId,
-        pickedQty: {
-          lt: tx.picklistItem.fields.requiredQty
-        }
-      }
-    });
-
-    if (incompleteItems === 0) {
-
-      const picklist = await tx.picklist.findUnique({
-        where: { id: picklistId }
-      });
-
-      if (picklist) {
-        await tx.dispatchBatch.update({
-          where: { id: picklist.batchId },
-          data: {
-            status: "READY_FOR_PACKING"
-          }
-        });
       }
 
     }

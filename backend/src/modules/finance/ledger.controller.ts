@@ -1,6 +1,5 @@
-import { Request, Response } from 'express';
-import { prisma } from '../../core/db/prisma';
-
+import { Request, Response } from "express";
+import { prisma } from "../../core/db/prisma";
 
 /* ===============================
    GET RETAILER OUTSTANDING
@@ -10,7 +9,10 @@ export const getOutstanding = async (req: Request, res: Response) => {
 
   const retailer = await prisma.retailer.findUnique({
     where: { id: req.params.retailerId },
-    select: { outstanding: true, creditLimit: true }
+    select: {
+      outstanding: true,
+      creditLimit: true
+    }
   });
 
   if (!retailer) {
@@ -20,7 +22,6 @@ export const getOutstanding = async (req: Request, res: Response) => {
   }
 
   res.json(retailer);
-
 };
 
 
@@ -33,7 +34,11 @@ export const createLedgerEntry = async (req: Request, res: Response) => {
   const { retailerId, amount, type, referenceId } = req.body;
 
   const retailer = await prisma.retailer.findUnique({
-    where: { id: retailerId }
+    where: { id: retailerId },
+    select: {
+      id: true,
+      distributorId: true
+    }
   });
 
   if (!retailer) {
@@ -44,7 +49,8 @@ export const createLedgerEntry = async (req: Request, res: Response) => {
 
   const ledgerEntry = await prisma.ledgerEntry.create({
     data: {
-      retailerId,
+      retailerId: retailer.id,
+      distributorId: retailer.distributorId,
       amount,
       type,
       referenceId
@@ -52,7 +58,7 @@ export const createLedgerEntry = async (req: Request, res: Response) => {
   });
 
   await prisma.retailer.update({
-    where: { id: retailerId },
+    where: { id: retailer.id },
     data: {
       outstanding: {
         increment: amount

@@ -1,6 +1,5 @@
 import { prisma } from "../../core/db/prisma";
 
-
 /* ===============================
    AUTO ASSIGN ORDER TO BATCH
 ================================ */
@@ -22,6 +21,7 @@ export const assignOrderToBatch = async (orderId: string) => {
   let batch = await prisma.dispatchBatch.findFirst({
     where: {
       status: "PENDING",
+      distributorId: order.distributorId,
       orders: {
         some: {
           dispatchSlot: order.dispatchSlot
@@ -34,7 +34,8 @@ export const assignOrderToBatch = async (orderId: string) => {
 
     batch = await prisma.dispatchBatch.create({
       data: {
-        status: "PENDING"
+        status: "PENDING",
+        distributorId: order.distributorId
       }
     });
 

@@ -2,7 +2,15 @@ import { prisma } from "../../core/db/prisma";
 
 export const buildPicklist = async (batchId: string) => {
 
-  // check if picklist already exists
+  const batch = await prisma.dispatchBatch.findUnique({
+    where: { id: batchId },
+    select: { distributorId: true }
+  });
+
+  if (!batch) {
+    throw new Error("Batch not found");
+  }
+
   const existing = await prisma.picklist.findFirst({
     where: { batchId }
   });
@@ -14,14 +22,13 @@ export const buildPicklist = async (batchId: string) => {
     });
   }
 
-  // group order items by product
   const groupedItems = await prisma.orderItem.groupBy({
     by: ["productId"],
     where: {
-  order: {
-    batchId: batchId
-   }
- },
+      order: {
+        batchId
+      }
+    },
     _sum: {
       quantity: true
     }
@@ -31,16 +38,15 @@ export const buildPicklist = async (batchId: string) => {
     throw new Error("No order items found for this batch");
   }
 
-  // create picklist
   const picklist = await prisma.picklist.create({
     data: {
-      batchId: batchId
+      batchId,
+      distributorId: batch.distributorId
     }
   });
 
   const createdItems: any[] = [];
 
-  // allocate FEFO batches
   for (const item of groupedItems) {
 
     let remainingQty = item._sum.quantity || 0;
@@ -66,7 +72,7 @@ export const buildPicklist = async (batchId: string) => {
         data: {
           picklistId: picklist.id,
           productId: item.productId,
-          batchId: batch.id,   // required now
+          batchId: batch.id,
           requiredQty: allocate,
           pickedQty: 0
         }
@@ -80,9 +86,9 @@ export const buildPicklist = async (batchId: string) => {
     if (remainingQty > 0) {
       throw new Error(`Insufficient stock for product ${item.productId}`);
     }
+
   }
 
-  // return full picklist
   return prisma.picklistItem.findMany({
     where: { picklistId: picklist.id },
     include: {
