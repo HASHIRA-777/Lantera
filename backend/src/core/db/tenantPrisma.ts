@@ -6,47 +6,75 @@ import { prisma } from "./prisma";
 
 export const tenantDb = (distributorId: string) => {
 
+  if (!distributorId) {
+    throw new Error("Tenant distributorId missing");
+  }
+
   return {
 
     orders: {
-      findMany: (args: any = {}) =>
-        prisma.order.findMany({
-          ...args,
-          where: {
-            distributorId,
-            ...(args.where || {})
-          }
-        }),
 
-      create: (data: any) =>
-        prisma.order.create({
+      findMany: async (args: any = {}) => {
+
+        const where = {
+          distributorId,
+          ...(args.where || {})
+        };
+
+        return prisma.order.findMany({
+          ...args,
+          where
+        });
+
+      },
+
+      create: async (data: any) => {
+
+        return prisma.order.create({
           data: {
             distributorId,
             ...data
           }
-        })
+        });
+
+      }
+
     },
 
     retailers: {
-      findMany: (args: any = {}) =>
-        prisma.retailer.findMany({
+
+      findMany: async (args: any = {}) => {
+
+        const where = {
+          distributorId,
+          ...(args.where || {})
+        };
+
+        return prisma.retailer.findMany({
           ...args,
-          where: {
-            distributorId,
-            ...(args.where || {})
-          }
-        })
+          where
+        });
+
+      }
+
     },
 
     batches: {
-      findMany: (args: any = {}) =>
-        prisma.dispatchBatch.findMany({
+
+      findMany: async (args: any = {}) => {
+
+        const where = {
+          distributorId,
+          ...(args.where || {})
+        };
+
+        return prisma.dispatchBatch.findMany({
           ...args,
-          where: {
-            distributorId,
-            ...(args.where || {})
-          }
-        })
+          where
+        });
+
+      }
+
     }
 
   };

@@ -1,12 +1,13 @@
-import { Request, Response } from "express";
+import { Response } from "express";
 import { prisma } from "../../core/db/prisma";
 import { tenantDb } from "../../core/db/tenantPrisma";
+import { TenantRequest } from "../../core/tenant/tenant.middleware";
 
 /* ===============================
    CREATE ORDER
 ================================ */
 
-export const createOrder = async (req: Request, res: Response) => {
+export const createOrder = async (req: TenantRequest, res: Response) => {
   try {
 
     const { retailerId, items, paymentMethod, dispatchSlot } = req.body;
@@ -44,7 +45,7 @@ export const createOrder = async (req: Request, res: Response) => {
       }
 
       const distributorId =
-        (req as any).tenant?.distributorId || retailer.distributorId;
+        req.tenant?.distributorId || retailer.distributorId;
 
       if (isPayLater) {
 
@@ -115,13 +116,20 @@ export const createOrder = async (req: Request, res: Response) => {
    GET RETAILER ORDERS
 ================================ */
 
-export const getRetailerOrders = async (req: Request, res: Response) => {
+export const getRetailerOrders = async (req: TenantRequest, res: Response) => {
 
   try {
 
     const { id } = req.params;
 
-    const distributorId = (req as any).tenant?.distributorId;
+    const distributorId = req.tenant?.distributorId;
+
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
+
     const db = tenantDb(distributorId);
 
     const orders = await db.orders.findMany({
@@ -138,6 +146,8 @@ export const getRetailerOrders = async (req: Request, res: Response) => {
 
   } catch (error) {
 
+    console.error(error);
+
     res.status(500).json({
       error: "Failed to fetch retailer orders"
     });
@@ -151,11 +161,18 @@ export const getRetailerOrders = async (req: Request, res: Response) => {
    GET DISTRIBUTOR ORDERS
 ================================ */
 
-export const getDistributorOrders = async (req: Request, res: Response) => {
+export const getDistributorOrders = async (req: TenantRequest, res: Response) => {
 
   try {
 
-    const distributorId = (req as any).tenant?.distributorId;
+    const distributorId = req.tenant?.distributorId;
+
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
+
     const db = tenantDb(distributorId);
 
     const orders = await db.orders.findMany({
@@ -187,7 +204,7 @@ export const getDistributorOrders = async (req: Request, res: Response) => {
    UPDATE ORDER STATUS
 ================================ */
 
-export const updateOrderStatus = async (req: Request, res: Response) => {
+export const updateOrderStatus = async (req: TenantRequest, res: Response) => {
 
   try {
 
@@ -202,6 +219,8 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
     res.json(order);
 
   } catch (error) {
+
+    console.error(error);
 
     res.status(500).json({
       error: "Failed to update order status"

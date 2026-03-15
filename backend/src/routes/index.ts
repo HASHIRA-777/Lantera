@@ -15,6 +15,8 @@ import dispatchRoutes from "../modules/warehouse/dispatch.routes";
 
 import distributorRoutes from "../modules/retailers/distributor.routes";
 
+import debugRoutes from "./debug.routes";
+
 const router = Router();
 
 router.get("/test", (_req, res) => {
@@ -35,5 +37,7 @@ router.use("/warehouse", warehouseRoutes);
 router.use("/dispatch", dispatchRoutes);
 
 router.use("/retailers", distributorRoutes);
+
+router.use("/debug", debugRoutes);
 
 export default router;
