@@ -1,6 +1,8 @@
 import { Router } from "express";
+
 import {
   createOrder,
+  createManualOrder,
   getRetailerOrders,
   getDistributorOrders,
   updateOrderStatus
@@ -8,16 +10,24 @@ import {
 
 const router = Router();
 
-// Distributor dashboard orders
-router.get("/", getDistributorOrders);
+/* ===============================
+   ORDER ROUTES
+================================ */
 
-// Retailer order history
-router.get("/retailer/:id", getRetailerOrders);
+router.get("/", (req, res) => getDistributorOrders(req as any, res));
 
-// Create new order
-router.post("/", createOrder);
+router.get("/retailer/:id", (req, res) =>
+  getRetailerOrders(req as any, res)
+);
 
-// Update order status
-router.patch("/:id/status", updateOrderStatus);
+router.post("/", (req, res) => createOrder(req as any, res));
+
+router.patch("/:id/status", (req, res) =>
+  updateOrderStatus(req as any, res)
+);
+
+router.post("/manual", (req, res) =>
+  createManualOrder(req as any, res)
+);
 
 export default router;

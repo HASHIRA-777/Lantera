@@ -1,10 +1,10 @@
-import { Response } from "express";
+import { Request, Response } from "express";
 import { prisma } from "../../core/db/prisma";
 import { tenantDb } from "../../core/db/tenantPrisma";
 import { TenantRequest } from "../../core/tenant/tenant.middleware";
 
 /* ===============================
-   CREATE ORDER
+   CREATE ORDER (Retailer / WhatsApp)
 ================================ */
 
 export const createOrder = async (req: TenantRequest, res: Response) => {
@@ -15,6 +15,7 @@ export const createOrder = async (req: TenantRequest, res: Response) => {
     let totalValue = 0;
 
     const orderItemsData = items.map((item: any) => {
+
       const price = item.product.ptr;
       const quantity = item.qty;
 
@@ -25,6 +26,7 @@ export const createOrder = async (req: TenantRequest, res: Response) => {
         quantity,
         price
       };
+
     });
 
     const isPayLater = paymentMethod === "PAY_LATER";
@@ -113,6 +115,73 @@ export const createOrder = async (req: TenantRequest, res: Response) => {
 
 
 /* ===============================
+   CREATE MANUAL ORDER (Distributor Dashboard)
+================================ */
+
+export const createManualOrder = async (req: TenantRequest, res: Response) => {
+
+  try {
+
+    const distributorId = req.tenant?.distributorId;
+
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
+
+    const { retailerId, items } = req.body;
+
+    let totalValue = 0;
+
+    const orderItems = items.map((item: any) => {
+
+      totalValue += item.price * item.quantity;
+
+      return {
+        productId: item.productId,
+        quantity: item.quantity,
+        price: item.price
+      };
+
+    });
+
+    const order = await prisma.order.create({
+
+      data: {
+        retailerId,
+        distributorId,
+        totalValue,
+        dispatchSlot: "MANUAL",
+        paymentStatus: "PENDING",
+        status: "ORDER_PLACED",
+        items: {
+          create: orderItems
+        }
+      },
+
+      include: {
+        items: true
+      }
+
+    });
+
+    res.status(201).json(order);
+
+  } catch (error) {
+
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to create manual order"
+    });
+
+  }
+
+};
+
+
+/* ===============================
    GET RETAILER ORDERS
 ================================ */
 
@@ -178,7 +247,9 @@ export const getDistributorOrders = async (req: TenantRequest, res: Response) =>
     const orders = await db.orders.findMany({
       include: {
         retailer: true,
-        items: true
+        items: {
+          include: { product: true }
+        }
       },
       orderBy: {
         createdAt: "desc"

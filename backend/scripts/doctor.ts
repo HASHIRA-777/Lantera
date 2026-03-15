@@ -41,6 +41,11 @@ async function runDoctor() {
   );
 
   runStep(
+   "System Data Integrity Checks",
+   "npm run lantera:integrity"
+  );
+  
+  runStep(
     "Full Order → Batch → Pick → Dispatch Flow",
     "npm run lantera:flow"
   );

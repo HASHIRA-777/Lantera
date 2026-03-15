@@ -1,7 +1,7 @@
 import { Router } from "express";
 
 import authRoutes from "../modules/auth/auth.routes";
-import productRoutes from "../modules/inventory/product.routes";
+import inventoryProductRoutes from "../modules/inventory/product.routes";
 import orderRoutes from "../modules/orders/order.routes";
 
 import ledgerRoutes from "../modules/finance/ledger.routes";
@@ -17,6 +17,10 @@ import distributorRoutes from "../modules/retailers/distributor.routes";
 
 import debugRoutes from "./debug.routes";
 
+import whatsappRoutes from "../modules/whatsapp/whatsapp.routes"
+
+import productRoutes from "../modules/products/product.routes"
+
 const router = Router();
 
 router.get("/test", (_req, res) => {
@@ -24,7 +28,7 @@ router.get("/test", (_req, res) => {
 });
 
 router.use("/auth", authRoutes);
-router.use("/products", productRoutes);
+router.use("/inventory/products", inventoryProductRoutes);
 router.use("/orders", orderRoutes);
 
 router.use("/ledger", ledgerRoutes);
@@ -39,5 +43,9 @@ router.use("/dispatch", dispatchRoutes);
 router.use("/retailers", distributorRoutes);
 
 router.use("/debug", debugRoutes);
+
+router.use("/whatsapp", whatsappRoutes)
+
+router.use("/products", productRoutes)
 
 export default router;
