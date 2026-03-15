@@ -1,0 +1,63 @@
+src
+├── core
+│   ├── db
+│   │   ├── prisma.ts
+│   │   └── tenantPrisma.ts
+│   └── tenant
+│       ├── index.ts
+│       ├── tenant.middleware.ts
+│       └── tenant.utils.ts
+├── middleware
+│   ├── auth.middleware.ts
+│   └── role.middleware.ts
+├── modules
+│   ├── auth
+│   │   ├── auth.controller.ts
+│   │   └── auth.routes.ts
+│   ├── batching
+│   │   ├── batch.controller.ts
+│   │   ├── batch.routes.ts
+│   │   ├── batch.service.ts
+│   │   └── batch.store.ts
+│   ├── finance
+│   │   ├── invoice.controller.ts
+│   │   ├── invoice.routes.ts
+│   │   ├── invoice.service.ts
+│   │   ├── ledger.controller.ts
+│   │   └── ledger.routes.ts
+│   ├── inventory
+│   │   ├── product.controller.ts
+│   │   └── product.routes.ts
+│   ├── orders
+│   │   ├── manualOrder.controller.ts
+│   │   ├── order.controller.ts
+│   │   └── order.routes.ts
+│   ├── products
+│   │   ├── product.controller.ts
+│   │   ├── product.routes.ts
+│   │   └── product.service.ts
+│   ├── retailers
+│   │   ├── distributor.controller.ts
+│   │   └── distributor.routes.ts
+│   ├── warehouse
+│   │   ├── dispatch.controller.ts
+│   │   ├── dispatch.routes.ts
+│   │   ├── dispatch.service.ts
+│   │   ├── picklist.controller.ts
+│   │   ├── picklist.routes.ts
+│   │   ├── picklist.service.ts
+│   │   ├── picklistExecution.service.ts
+│   │   ├── warehouse.controller.ts
+│   │   ├── warehouse.routes.ts
+│   │   └── warehouse.service.ts
+│   └── whatsapp
+│       ├── messageParser.ts
+│       ├── parser.service.ts
+│       ├── whatsapp.controller.ts
+│       └── whatsapp.routes.ts
+├── routes
+│   ├── debug.routes.ts
+│   └── index.ts
+└── server.ts
+
+16 directories, 45 files
