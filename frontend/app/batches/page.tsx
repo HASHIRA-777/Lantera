@@ -1,31 +1,187 @@
-import Topbar from "@/components/topbar"
-import Sidebar from "@/components/sidebar"
+"use client"
+
+import { useEffect, useState } from "react"
+
+const API =
+  "https://opulent-space-spoon-rv96vvwgxgxc569w-5000.app.github.dev/api"
 
 export default function BatchesPage() {
 
+  const [orders, setOrders] = useState<any[]>([])
+  const [selected, setSelected] = useState<string[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const loadOrders = async () => {
+
+    try {
+
+      const res = await fetch(`${API}/orders`, {
+        headers: {
+          "x-distributor-id": "test-distributor"
+        }
+      })
+
+      const data = await res.json()
+
+      if (Array.isArray(data)) {
+
+        const approved = data.filter(
+          (o: any) => o.status === "APPROVED" && !o.batchId
+        )
+
+        setOrders(approved)
+
+      }
+
+    } catch (err) {
+
+      console.error("Order loading error:", err)
+
+    }
+
+    setLoading(false)
+
+  }
+
+  useEffect(() => {
+    loadOrders()
+  }, [])
+
+  const toggleSelect = (id: string) => {
+
+    if (selected.includes(id)) {
+      setSelected(selected.filter(o => o !== id))
+    } else {
+      setSelected([...selected, id])
+    }
+
+  }
+
+  const createBatch = async () => {
+
+    if (selected.length === 0) {
+      alert("Select at least one order")
+      return
+    }
+
+    try {
+
+      const res = await fetch(`${API}/batch`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-distributor-id": "test-distributor"
+        },
+        body: JSON.stringify({
+          orderIds: selected
+        })
+      })
+
+      if (!res.ok) {
+
+        const text = await res.text()
+
+        console.error("Batch creation failed:", text)
+
+        alert("Batch creation failed")
+
+        return
+
+      }
+
+      const data = await res.json()
+
+      console.log("Batch created:", data)
+
+      alert("Batch created successfully")
+
+      setSelected([])
+
+      loadOrders()
+
+    } catch (err) {
+
+      console.error("Batch request failed:", err)
+
+      alert("Network error while creating batch")
+
+    }
+
+  }
+
+  if (loading) {
+    return (
+      <p className="text-slate-500">
+        Loading approved orders...
+      </p>
+    )
+  }
+
   return (
 
-    <div className="flex h-screen bg-slate-100">
+    <div className="space-y-6">
 
-      <Sidebar />
+      <h1 className="text-2xl font-semibold text-slate-800">
+        Batches
+      </h1>
 
-      <div className="flex-1 flex flex-col">
+      {orders.length === 0 && (
+        <p className="text-slate-500">
+          No approved orders available
+        </p>
+      )}
 
-        <Topbar />
+      {orders.length > 0 && (
 
-        <main className="p-10">
+        <div className="space-y-4">
 
-          <h1 className="text-2xl font-semibold text-slate-800">
-            Batches
-          </h1>
+          {orders.map(order => (
 
-          <p className="text-slate-500 mt-2">
-            Batch management will appear here.
-          </p>
+            <div
+              key={order.id}
+              className="bg-white border rounded-lg p-4 flex justify-between items-center"
+            >
 
-        </main>
+              <div>
 
-      </div>
+                <p className="font-medium">
+                  Retailer: {order.retailer?.name}
+                </p>
+
+                <p className="text-sm text-slate-500">
+                  Items: {order.items?.length}
+                </p>
+
+                <p className="text-sm text-slate-500">
+                  Total: ₹{order.totalValue}
+                </p>
+
+              </div>
+
+              <input
+                type="checkbox"
+                checked={selected.includes(order.id)}
+                onChange={() => toggleSelect(order.id)}
+              />
+
+            </div>
+
+          ))}
+
+        </div>
+
+      )}
+
+      {orders.length > 0 && (
+
+        <button
+          onClick={createBatch}
+          className="px-4 py-2 bg-blue-600 text-white rounded"
+        >
+          Create Batch
+        </button>
+
+      )}
 
     </div>
 

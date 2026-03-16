@@ -5,7 +5,7 @@ HEADER="-H x-distributor-id:test-distributor"
 
 echo ""
 echo "===================================="
-echo "🚀 LANTERA FULL PIPELINE TEST"
+echo "🚀 LANTERA FULL ERP PIPELINE TEST"
 echo "===================================="
 echo ""
 
@@ -27,7 +27,12 @@ $HEADER \
 
 echo $PRODUCT
 
-PRODUCT_ID=$(echo $PRODUCT | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+PRODUCT_ID=$(echo $PRODUCT | jq -r '.id')
+
+if [ "$PRODUCT_ID" = "null" ] || [ -z "$PRODUCT_ID" ]; then
+  echo "❌ Product creation failed"
+  exit 1
+fi
 
 echo "Product ID: $PRODUCT_ID"
 echo ""
@@ -55,7 +60,12 @@ $HEADER \
 
 echo $ORDER
 
-ORDER_ID=$(echo $ORDER | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+ORDER_ID=$(echo $ORDER | jq -r '.id')
+
+if [ "$ORDER_ID" = "null" ] || [ -z "$ORDER_ID" ]; then
+  echo "❌ Order creation failed"
+  exit 1
+fi
 
 echo "Order ID: $ORDER_ID"
 echo ""
@@ -66,14 +76,14 @@ echo ""
 
 echo "3️⃣ Approving Order..."
 
-curl -s -X PATCH $BASE/api/orders/$ORDER_ID/status \
+APPROVAL=$(curl -s -X PATCH $BASE/api/orders/$ORDER_ID/status \
 $HEADER \
 -H "Content-Type: application/json" \
 -d '{
 "status":"APPROVED"
-}'
+}')
 
-echo ""
+echo $APPROVAL
 echo ""
 
 # -------------------------
@@ -91,7 +101,12 @@ $HEADER \
 
 echo $BATCH
 
-BATCH_ID=$(echo $BATCH | grep -o '"batchId":"[^"]*"' | cut -d'"' -f4)
+BATCH_ID=$(echo $BATCH | jq -r '.batchId')
+
+if [ "$BATCH_ID" = "null" ] || [ -z "$BATCH_ID" ]; then
+  echo "❌ Batch creation failed"
+  exit 1
+fi
 
 echo "Batch ID: $BATCH_ID"
 echo ""
@@ -102,17 +117,17 @@ echo ""
 
 echo "5️⃣ Adding Inventory..."
 
-curl -s -X POST $BASE/api/inventory/batches \
+INVENTORY=$(curl -s -X POST $BASE/api/inventory/batches \
 $HEADER \
 -H "Content-Type: application/json" \
 -d "{
 \"productId\":\"$PRODUCT_ID\",
 \"batchNo\":\"TEST-BATCH-001\",
-\"expiryDate\":\"2026-12-01\",
+\"expiryDate\":\"2027-12-01\",
 \"quantity\":100
-}"
+}")
 
-echo ""
+echo $INVENTORY
 echo ""
 
 # -------------------------
@@ -121,11 +136,12 @@ echo ""
 
 echo "6️⃣ Generating Picklist..."
 
-curl -s -X POST $BASE/api/picklist/generate/$BATCH_ID \
-$HEADER
+PICKLIST=$(curl -s -X POST $BASE/api/picklist/generate/$BATCH_ID \
+$HEADER)
 
+echo $PICKLIST
 echo ""
-echo ""
+
 echo "===================================="
-echo "✅ PIPELINE TEST COMPLETE"
+echo "✅ ERP PIPELINE TEST COMPLETE"
 echo "===================================="

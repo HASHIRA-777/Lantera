@@ -46,10 +46,11 @@ model Retailer {
   outstanding   Float  @default(0)
   distributorId String
 
-  ledger   LedgerEntry[]
-  orders   Order[]
-  users    User[]
-  invoices Invoice[]
+  ledger       LedgerEntry[]
+  orders       Order[]
+  users        User[]
+  invoices     Invoice[]
+  salesReturns SalesReturn[]
 
   distributor Distributor @relation(fields: [distributorId], references: [id])
 
@@ -257,4 +258,32 @@ model InvoiceSeries {
   prefix        String
   currentNumber Int
   financialYear String
+}
+
+model SalesReturn {
+  id            String  @id @default(uuid())
+  distributorId String
+  retailerId    String
+  invoiceId     String?
+
+  reason      String?
+  totalAmount Float
+
+  createdAt DateTime @default(now())
+
+  items SalesReturnItem[]
+
+  retailer Retailer @relation(fields: [retailerId], references: [id])
+}
+
+model SalesReturnItem {
+  id            String  @id @default(uuid())
+  salesReturnId String
+  productId     String
+  batchId       String?
+
+  quantity     Int
+  refundAmount Float
+
+  salesReturn SalesReturn @relation(fields: [salesReturnId], references: [id])
 }

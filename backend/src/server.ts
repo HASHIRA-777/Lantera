@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import routes from "./routes";
 import { tenantMiddleware } from "./core/tenant/tenant.middleware";
+import returnRoutes from "./modules/returns/returns.routes"
 
 dotenv.config();
 
@@ -39,6 +40,12 @@ app.get("/health", (_req, res) => {
     time: new Date().toISOString()
   });
 });
+
+/*
+  Returns routes
+*/
+
+app.use("/api/returns", returnRoutes);
 
 const PORT = Number(process.env.PORT) || 5000;
 

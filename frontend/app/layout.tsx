@@ -19,33 +19,17 @@ export default function RootLayout({
 
       <body>
 
-        {/* ===============================
-           MAIN APPLICATION LAYOUT
-        =============================== */}
-
         <div className="flex h-screen bg-slate-100">
 
-          {/* ===============================
-             SIDEBAR
-          =============================== */}
+          {/* Sidebar */}
 
           <Sidebar />
 
-          {/* ===============================
-             MAIN CONTENT AREA
-          =============================== */}
+          {/* Main content */}
 
           <div className="flex-1 flex flex-col">
 
-            {/* ===============================
-               TOPBAR
-            =============================== */}
-
             <Topbar />
-
-            {/* ===============================
-               PAGE CONTENT
-            =============================== */}
 
             <main className="flex-1 overflow-y-auto p-10">
               {children}
