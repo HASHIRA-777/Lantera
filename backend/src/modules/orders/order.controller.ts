@@ -1,33 +1,65 @@
-import { Request, Response } from "express";
+import { Response } from "express";
 import { prisma } from "../../core/db/prisma";
 import { tenantDb } from "../../core/db/tenantPrisma";
 import { TenantRequest } from "../../core/tenant/tenant.middleware";
+
+/* ===============================
+   HELPER FUNCTIONS
+================================ */
+
+function calculateRisk(outstanding: number, creditLimit: number) {
+
+  if (creditLimit === 0) return "UNKNOWN";
+
+  const ratio = outstanding / creditLimit;
+
+  if (ratio >= 0.85) return "HIGH";
+  if (ratio >= 0.5) return "MEDIUM";
+
+  return "LOW";
+
+}
 
 /* ===============================
    CREATE ORDER (Retailer / WhatsApp)
 ================================ */
 
 export const createOrder = async (req: TenantRequest, res: Response) => {
+
   try {
 
     const { retailerId, items, paymentMethod, dispatchSlot } = req.body;
 
     let totalValue = 0;
 
-    const orderItemsData = items.map((item: any) => {
+    const orderItemsData: {
+      productId: string;
+      quantity: number;
+      price: number;
+    }[] = [];
 
-      const price = item.product.ptr;
-      const quantity = item.qty;
+    for (const item of items) {
+
+      const product = await prisma.product.findUnique({
+        where: { id: item.productId }
+      });
+
+      if (!product) {
+        throw new Error("Product not found");
+      }
+
+      const price = product.ptr;
+      const quantity = item.quantity;
 
       totalValue += price * quantity;
 
-      return {
-        productId: item.product.id,
+      orderItemsData.push({
+        productId: product.id,
         quantity,
         price
-      };
+      });
 
-    });
+    }
 
     const isPayLater = paymentMethod === "PAY_LATER";
 
@@ -61,6 +93,7 @@ export const createOrder = async (req: TenantRequest, res: Response) => {
       }
 
       const order = await tx.order.create({
+
         data: {
           retailerId,
           distributorId,
@@ -68,11 +101,14 @@ export const createOrder = async (req: TenantRequest, res: Response) => {
           dispatchSlot,
           paymentStatus: isPayLater ? "PENDING" : "PAID",
           status: "ORDER_PLACED",
+          priority: "NORMAL",
           items: {
             create: orderItemsData
           }
         },
+
         include: { items: true }
+
       });
 
       if (isPayLater) {
@@ -111,11 +147,12 @@ export const createOrder = async (req: TenantRequest, res: Response) => {
     });
 
   }
+
 };
 
 
 /* ===============================
-   CREATE MANUAL ORDER (Distributor Dashboard)
+   CREATE MANUAL ORDER
 ================================ */
 
 export const createManualOrder = async (req: TenantRequest, res: Response) => {
@@ -155,6 +192,7 @@ export const createManualOrder = async (req: TenantRequest, res: Response) => {
         dispatchSlot: "MANUAL",
         paymentStatus: "PENDING",
         status: "ORDER_PLACED",
+        priority: "NORMAL",
         items: {
           create: orderItems
         }
@@ -202,13 +240,17 @@ export const getRetailerOrders = async (req: TenantRequest, res: Response) => {
     const db = tenantDb(distributorId);
 
     const orders = await db.orders.findMany({
+
       where: { retailerId: id },
+
       include: {
         items: {
           include: { product: true }
         }
       },
+
       orderBy: { createdAt: "desc" }
+
     });
 
     res.json(orders);
@@ -242,21 +284,42 @@ export const getDistributorOrders = async (req: TenantRequest, res: Response) =>
       });
     }
 
-    const db = tenantDb(distributorId);
+    const orders = await prisma.order.findMany({
 
-    const orders = await db.orders.findMany({
+      where: { distributorId },
+
       include: {
         retailer: true,
         items: {
           include: { product: true }
         }
       },
+
       orderBy: {
         createdAt: "desc"
       }
+
     });
 
-    res.json(orders);
+    const enrichedOrders = orders.map(order => {
+
+      const ageMinutes =
+        Math.floor((Date.now() - order.createdAt.getTime()) / 60000);
+
+      const risk = calculateRisk(
+        order.retailer.outstanding,
+        order.retailer.creditLimit
+      );
+
+      return {
+        ...order,
+        ageMinutes,
+        risk
+      };
+
+    });
+
+    res.json(enrichedOrders);
 
   } catch (error) {
 

@@ -21,6 +21,8 @@ import whatsappRoutes from "../modules/whatsapp/whatsapp.routes"
 
 import productRoutes from "../modules/products/product.routes"
 
+import inventoryBatchRoutes from "../modules/inventory/batch.routes";
+
 const router = Router();
 
 router.get("/test", (_req, res) => {
@@ -35,6 +37,7 @@ router.use("/ledger", ledgerRoutes);
 router.use("/invoice", invoiceRoutes);
 
 router.use("/batch", batchRoutes);
+router.use("/inventory", inventoryBatchRoutes);
 
 router.use("/picklist", picklistRoutes);
 router.use("/warehouse", warehouseRoutes);
