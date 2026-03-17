@@ -23,6 +23,8 @@ import productRoutes from "../modules/products/product.routes"
 
 import inventoryBatchRoutes from "../modules/inventory/batch.routes";
 
+import paymentRoutes from "../modules/finance/payment.routes";
+
 const router = Router();
 
 router.get("/test", (_req, res) => {
@@ -50,5 +52,7 @@ router.use("/debug", debugRoutes);
 router.use("/whatsapp", whatsappRoutes)
 
 router.use("/products", productRoutes)
+
+router.use("/payments", paymentRoutes);
 
 export default router;

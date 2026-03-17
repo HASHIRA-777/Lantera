@@ -2,6 +2,10 @@ import { prisma } from "../../core/db/prisma";
 
 export const buildPicklist = async (batchId: string) => {
 
+  /* ===============================
+     VALIDATE BATCH
+  =============================== */
+
   const batch = await prisma.dispatchBatch.findUnique({
     where: { id: batchId },
     select: { distributorId: true }
@@ -10,6 +14,10 @@ export const buildPicklist = async (batchId: string) => {
   if (!batch) {
     throw new Error("Batch not found");
   }
+
+  /* ===============================
+     PREVENT DUPLICATE PICKLIST
+  =============================== */
 
   const existing = await prisma.picklist.findFirst({
     where: { batchId }
@@ -21,6 +29,10 @@ export const buildPicklist = async (batchId: string) => {
       include: { product: true }
     });
   }
+
+  /* ===============================
+     GROUP ORDER ITEMS
+  =============================== */
 
   const groupedItems = await prisma.orderItem.groupBy({
     by: ["productId"],
@@ -34,9 +46,13 @@ export const buildPicklist = async (batchId: string) => {
     }
   });
 
-  if (groupedItems.length === 0) {
+  if (!groupedItems || groupedItems.length === 0) {
     throw new Error("No order items found for this batch");
   }
+
+  /* ===============================
+     CREATE PICKLIST
+  =============================== */
 
   const picklist = await prisma.picklist.create({
     data: {
@@ -46,6 +62,10 @@ export const buildPicklist = async (batchId: string) => {
   });
 
   const createdItems: any[] = [];
+
+  /* ===============================
+     ALLOCATE STOCK (FEFO)
+  =============================== */
 
   for (const item of groupedItems) {
 
@@ -61,18 +81,25 @@ export const buildPicklist = async (batchId: string) => {
       }
     });
 
-    for (const batch of batches) {
+    if (!batches || batches.length === 0) {
+      throw new Error(`No stock available for product ${item.productId}`);
+    }
+
+    for (const batchItem of batches) {
 
       if (remainingQty <= 0) break;
 
-      const available = batch.quantity;
+      const available = batchItem.quantity;
+
+      if (available <= 0) continue;
+
       const allocate = Math.min(available, remainingQty);
 
       const pickItem = await prisma.picklistItem.create({
         data: {
           picklistId: picklist.id,
           productId: item.productId,
-          batchId: batch.id,
+          batchId: batchItem.id,
           requiredQty: allocate,
           pickedQty: 0
         }
@@ -83,11 +110,32 @@ export const buildPicklist = async (batchId: string) => {
       remainingQty -= allocate;
     }
 
+    /* ===============================
+       VALIDATION
+    =============================== */
+
     if (remainingQty > 0) {
-      throw new Error(`Insufficient stock for product ${item.productId}`);
+      throw new Error(
+        `Insufficient stock for product ${item.productId}`
+      );
     }
 
   }
+
+  /* ===============================
+     UPDATE BATCH STATUS
+  =============================== */
+
+  await prisma.dispatchBatch.update({
+    where: { id: batchId },
+    data: {
+      status: "PICKLIST_GENERATED"
+    }
+  });
+
+  /* ===============================
+     RETURN RESULT
+  =============================== */
 
   return prisma.picklistItem.findMany({
     where: { picklistId: picklist.id },

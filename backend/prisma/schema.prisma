@@ -12,6 +12,11 @@ model Distributor {
   name      String
   createdAt DateTime @default(now())
 
+  gstin       String?
+  drugLicense String?
+  address     String?
+  state       String?   // ✅ IMPORTANT
+
   users          User[]
   retailers      Retailer[]
   products       Product[]
@@ -46,11 +51,15 @@ model Retailer {
   outstanding   Float  @default(0)
   distributorId String
 
-  ledger       LedgerEntry[]
-  orders       Order[]
-  users        User[]
-  invoices     Invoice[]
-  salesReturns SalesReturn[]
+  address String?
+  state   String?
+
+  ledger   LedgerEntry[]
+  orders   Order[]
+  users    User[]
+  invoices Invoice[]
+
+  salesReturns SalesReturn[]   // ✅ FIX FOR YOUR ERROR
 
   distributor Distributor @relation(fields: [distributorId], references: [id])
 
@@ -66,6 +75,9 @@ model Product {
   stock         String   @default("IN_STOCK")
   distributorId String
   createdAt     DateTime @default(now())
+
+  hsnCode String? @default("3004")
+  gstRate Float  @default(12)
 
   orderItems    OrderItem[]
   picklistItems PicklistItem[]
@@ -222,8 +234,11 @@ model Invoice {
   subtotal Float
   sgst     Float
   cgst     Float
+  igst     Float @default(0)   // ✅ NEW
   roundoff Float
   total    Float
+
+  placeOfSupply String?        // ✅ NEW
 
   status    String   @default("GENERATED")
   createdAt DateTime @default(now())
