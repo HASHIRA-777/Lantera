@@ -1,0 +1,322 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ===============================
+// CORE MODELS
+// ===============================
+
+model Distributor {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  gstin       String?
+  drugLicense String?
+  address     String?
+  state       String?
+
+  users          User[]
+  retailers      Retailer[]
+  products       Product[]
+  orders         Order[]
+  batches        DispatchBatch[]
+  picklists      Picklist[]
+  productBatches ProductBatch[]
+  ledgerEntries  LedgerEntry[]
+  stockMovements StockMovement[]
+}
+
+model User {
+  id            String   @id @default(uuid())
+  phone         String   @unique
+  password      String
+  role          String   @default("RETAILER")
+  retailerId    String?
+  distributorId String
+  createdAt     DateTime @default(now())
+
+  retailer    Retailer?   @relation(fields: [retailerId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
+}
+
+model Retailer {
+  id            String @id
+  name          String
+  phone         String
+  creditLimit   Float
+  outstanding   Float  @default(0)
+  distributorId String
+
+  address String?
+  state   String?
+  zone    String?
+
+  discountPercent Float @default(0)
+
+  ledger       LedgerEntry[]
+  orders       Order[]
+  users        User[]
+  invoices     Invoice[]
+  salesReturns SalesReturn[]
+
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
+}
+
+model Product {
+  id           String @id @default(uuid())
+  name         String
+  manufacturer String
+
+  ptr Float
+  mrp Float
+
+  gstRate Float   @default(12)
+  hsnCode String  @default("3004")
+  scheme  String?
+
+  stock         String   @default("IN_STOCK")
+  distributorId String
+  createdAt     DateTime @default(now())
+
+  orderItems    OrderItem[]
+  picklistItems PicklistItem[]
+  batches       ProductBatch[]
+  invoiceItems  InvoiceItem[]
+
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
+}
+
+// ===============================
+// ORDER FLOW
+// ===============================
+
+model DispatchBatch {
+  id            String   @id @default(uuid())
+  status        String   @default("PENDING")
+  distributorId String
+  createdAt     DateTime @default(now())
+
+  invoiceDate   DateTime?
+  invoiceNumber String?
+  invoiceValue  Float?
+
+  orders    Order[]
+  picklists Picklist[]
+
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+}
+
+model Order {
+  id            String @id @default(uuid())
+  retailerId    String
+  distributorId String
+
+  totalValue Float
+  priority   String?
+  notes      String?
+
+  status        String
+  paymentStatus String
+  dispatchSlot  String
+
+  batchId   String?
+  createdAt DateTime @default(now())
+
+  batch       DispatchBatch? @relation(fields: [batchId], references: [id])
+  retailer    Retailer       @relation(fields: [retailerId], references: [id])
+  distributor Distributor    @relation(fields: [distributorId], references: [id])
+
+  items OrderItem[]
+}
+
+model OrderItem {
+  id        String @id @default(uuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Float
+
+  product Product @relation(fields: [productId], references: [id])
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+// ===============================
+// WAREHOUSE
+// ===============================
+
+model Picklist {
+  id            Int      @id @default(autoincrement())
+  batchId       String
+  distributorId String
+  createdAt     DateTime @default(now())
+
+  status String  @default("CREATED") // NEW
+  locked Boolean @default(false) // NEW
+
+  batch       DispatchBatch  @relation(fields: [batchId], references: [id])
+  items       PicklistItem[]
+  distributor Distributor    @relation(fields: [distributorId], references: [id])
+}
+
+model PicklistItem {
+  id          Int    @id @default(autoincrement())
+  picklistId  Int
+  productId   String
+  requiredQty Int
+  pickedQty   Int    @default(0)
+  batchId     String
+
+  batch    ProductBatch @relation(fields: [batchId], references: [id])
+  product  Product      @relation(fields: [productId], references: [id])
+  picklist Picklist     @relation(fields: [picklistId], references: [id])
+}
+
+// ===============================
+// INVENTORY
+// ===============================
+
+model ProductBatch {
+  id            String   @id @default(uuid())
+  productId     String
+  batchNo       String
+  expiryDate    DateTime
+  quantity      Int
+  distributorId String
+  createdAt     DateTime @default(now())
+
+  bin   String?
+  rack  String?
+  shelf String?
+
+  product       Product         @relation(fields: [productId], references: [id])
+  movements     StockMovement[]
+  picklistItems PicklistItem[]
+
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+}
+
+model StockMovement {
+  id            String   @id @default(uuid())
+  batchId       String
+  distributorId String
+  quantity      Int
+  type          String
+  reference     String?
+  createdAt     DateTime @default(now())
+
+  batch       ProductBatch @relation(fields: [batchId], references: [id])
+  distributor Distributor  @relation(fields: [distributorId], references: [id])
+}
+
+// ===============================
+// FINANCE
+// ===============================
+
+model LedgerEntry {
+  id            String   @id @default(uuid())
+  retailerId    String
+  distributorId String
+  amount        Float
+  type          String
+  referenceId   String?
+  createdAt     DateTime @default(now())
+
+  retailer    Retailer    @relation(fields: [retailerId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+}
+
+model Invoice {
+  id            String @id @default(uuid())
+  invoiceNumber String
+
+  distributorId   String
+  retailerId      String
+  dispatchBatchId String?
+
+  subtotal Float
+  sgst     Float
+  cgst     Float
+  igst     Float @default(0)
+  roundoff Float
+  total    Float
+
+  placeOfSupply String?
+
+  status    String   @default("GENERATED")
+  createdAt DateTime @default(now())
+
+  items InvoiceItem[]
+
+  retailer Retailer @relation(fields: [retailerId], references: [id])
+}
+
+model InvoiceItem {
+  id String @id @default(uuid())
+
+  invoiceId String
+  productId String
+  batchId   String?
+
+  quantity Int
+  rate     Float
+  mrp      Float
+  discount Float
+  gstRate  Float
+  hsnCode  String
+
+  total Float
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+}
+
+model InvoiceSeries {
+  id            String @id @default(uuid())
+  prefix        String
+  currentNumber Int
+  financialYear String
+}
+
+// ===============================
+// RETURNS
+// ===============================
+
+model SalesReturn {
+  id            String  @id @default(uuid())
+  distributorId String
+  retailerId    String
+  invoiceId     String?
+
+  reason      String?
+  totalAmount Float
+
+  createdAt DateTime @default(now())
+
+  items SalesReturnItem[]
+
+  retailer Retailer @relation(fields: [retailerId], references: [id])
+}
+
+model SalesReturnItem {
+  id            String  @id @default(uuid())
+  salesReturnId String
+  productId     String
+  batchId       String?
+
+  quantity     Int
+  refundAmount Float
+
+  salesReturn SalesReturn @relation(fields: [salesReturnId], references: [id])
+}
