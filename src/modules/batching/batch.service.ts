@@ -1,8 +1,11 @@
 import { prisma } from "../../core/db/prisma";
 
+
 /* ===============================
-   AUTO ASSIGN ORDER TO BATCH
+   SMART AUTO BATCHING ENGINE
 ================================ */
+
+const MAX_ORDERS_PER_BATCH = 20;
 
 export const assignOrderToBatch = async (orderId: string) => {
 
@@ -15,60 +18,118 @@ export const assignOrderToBatch = async (orderId: string) => {
   }
 
   if (!order.dispatchSlot) {
-  // fallback instead of crash
-  order.dispatchSlot = "GENERAL";
+    throw new Error("Order has no dispatch slot");
   }
 
-  let batch = await prisma.dispatchBatch.findFirst({
+  /* ===============================
+     FIND EXISTING MATCHING BATCHES
+  =============================== */
+
+  const existingBatches = await prisma.dispatchBatch.findMany({
     where: {
       status: "PENDING",
-      distributorId: order.distributorId,
+      distributorId: order.distributorId
+    },
+    include: {
       orders: {
-        some: {
-          dispatchSlot: order.dispatchSlot
+        select: {
+          dispatchSlot: true
         }
       }
     }
   });
 
-  if (!batch) {
+  let selectedBatch: any = null;
 
-    batch = await prisma.dispatchBatch.create({
+  /* ===============================
+     SMART SELECTION (NEW 🔥)
+  =============================== */
+
+  const eligibleBatches = existingBatches
+    .map(batch => {
+
+      // ✅ STRICT slot isolation
+      const sameSlot = batch.orders.every(
+        (o: any) => o.dispatchSlot === order.dispatchSlot
+      );
+
+      return {
+        batch,
+        sameSlot,
+        load: batch.orders.length
+      };
+
+    })
+    .filter(b => b.sameSlot && b.load < MAX_ORDERS_PER_BATCH)
+    .sort((a, b) => a.load - b.load); // ✅ least loaded first
+
+  if (eligibleBatches.length > 0) {
+    selectedBatch = eligibleBatches[0].batch;
+  }
+
+  /* ===============================
+     CREATE NEW BATCH IF NEEDED
+  =============================== */
+
+  if (!selectedBatch) {
+
+    selectedBatch = await prisma.dispatchBatch.create({
       data: {
         status: "PENDING",
         distributorId: order.distributorId
       }
     });
 
+    console.log("🆕 New batch created:", selectedBatch.id);
+
+  } else {
+
+    console.log("📦 Assigned to existing batch:", {
+      batchId: selectedBatch.id,
+      currentLoad: selectedBatch.orders.length
+    });
+
   }
 
-  await prisma.order.update({
-    where: { id: orderId },
+  /* ===============================
+     ASSIGN ORDER (SAFE MULTI-TENANT)
+  =============================== */
+
+  const updateResult = await prisma.order.updateMany({
+    where: {
+      id: orderId,
+      distributorId: order.distributorId
+    },
     data: {
-      batchId: batch.id,
+      batchId: selectedBatch.id,
       status: "MERGED"
     }
   });
 
+  if (updateResult.count === 0) {
+    throw new Error("Failed to assign order to batch");
+  }
+
   return {
-    message: "Order assigned to batch",
-    batchId: batch.id
+    message: "Order assigned via smart batching",
+    batchId: selectedBatch.id
   };
 
+  console.log("🚀 assignOrderToBatch called:", orderId);
 };
 
 
+
 /* ===============================
-   MERGE ORDER ITEMS
+   MERGE ORDER ITEMS (UTILITY)
 ================================ */
 
 export function mergeOrders(orders: any[]) {
 
   const merged: Record<string, number> = {};
 
-  orders.forEach(order => {
-
-    order.items.forEach((item: any) => {
+  for (const order of orders) {
+    for (const item of order.items) {
 
       if (!merged[item.name]) {
         merged[item.name] = 0;
@@ -76,9 +137,8 @@ export function mergeOrders(orders: any[]) {
 
       merged[item.name] += item.quantity;
 
-    });
-
-  });
+    }
+  }
 
   return merged;
 

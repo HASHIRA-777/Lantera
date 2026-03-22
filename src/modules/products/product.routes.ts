@@ -1,39 +1,36 @@
 import { Router } from "express";
 import { prisma } from "../../core/db/prisma";
 
-
 const router = Router();
 
 /* CREATE PRODUCT */
 router.post("/", async (req, res) => {
   try {
-    const distributorId = req.headers["x-distributor-id"];
+
+    const distributorId = req.headers["x-distributor-id"] as string;
 
     const { name, manufacturer, ptr, mrp } = req.body;
 
-    if (!name || !manufacturer || !ptr || !mrp) {
-      return res.status(400).json({
-        error: "Missing required fields",
-        body: req.body
-      });
-    }
-
     const product = await prisma.product.create({
       data: {
-        name,              // ✅ FIXED
+        name,
         manufacturer,
-        ptr: Number(ptr),
-        mrp: Number(mrp),
-        distributorId: String(distributorId)
+        ptr,
+        mrp,
+        distributorId
       }
     });
 
     res.json(product);
 
-  } catch (err: any) {
+  } catch (error) {
+
+    console.error("PRODUCT CREATE ERROR:", error);
+
     res.status(500).json({
-      error: err.message
+      error: String(error)
     });
+
   }
 });
 

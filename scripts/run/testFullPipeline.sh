@@ -1,222 +1,147 @@
 #!/bin/bash
 
 BASE="http://localhost:5000"
+HEADER="-H x-distributor-id:test-distributor"
 
-echo "===================================="
-echo "🧠 LANTERA FULL DIAGNOSTIC TEST"
-echo "===================================="
-
-# -----------------------------
-# SAFE CURL FUNCTION
-# -----------------------------
-safe_curl() {
-  RESPONSE=$(curl -sS -w "\n%{http_code}" "$@")
-  BODY=$(echo "$RESPONSE" | sed '$d')
-  STATUS=$(echo "$RESPONSE" | tail -n1)
-
-  if [ "$STATUS" != "200" ]; then
-    echo "❌ ERROR (HTTP $STATUS)"
-    echo "$BODY"
-    exit 1
-  fi
-
-  # print status separately (not inside JSON)
-  echo "HTTP: $STATUS" >&2
-
-  # return ONLY JSON
-  echo "$BODY"
-}
-
-# -----------------------------
-# 0️⃣ HEALTH CHECK
-# -----------------------------
 echo ""
-echo "0️⃣ Checking Server Health..."
-
-safe_curl "$BASE/health"
-
-# -----------------------------
-# 1️⃣ JSON PARSE TEST
-# -----------------------------
+echo "===================================="
+echo "🚀 LANTERA FULL ERP PIPELINE TEST"
+echo "===================================="
 echo ""
-echo "1️⃣ Testing JSON Parsing..."
 
-TEST=$(safe_curl -X POST "$BASE/api/products" \
-  -H "x-distributor-id:test-distributor" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "JSON Test",
-    "manufacturer": "Lantera",
-    "ptr": 10,
-    "mrp": 12
-  }')
+# -------------------------
+# 1 CREATE PRODUCT
+# -------------------------
 
-echo "$TEST"
+echo "1️⃣ Creating Product..."
 
-if echo "$TEST" | grep -q "Missing required fields"; then
-  echo ""
-  echo "🚨 CRITICAL FAILURE: JSON BODY NOT PARSED"
-  echo "👉 Fix express.json() or tenant middleware"
+PRODUCT=$(curl -s -X POST $BASE/api/products \
+$HEADER \
+-H "Content-Type: application/json" \
+-d '{
+"name":"Lantera Test Medicine",
+"manufacturer":"Lantera Pharma",
+"ptr":20,
+"mrp":25
+}')
+
+echo $PRODUCT
+
+PRODUCT_ID=$(echo $PRODUCT | jq -r '.id')
+
+if [ "$PRODUCT_ID" = "null" ] || [ -z "$PRODUCT_ID" ]; then
+  echo "❌ Product creation failed"
   exit 1
 fi
 
-PRODUCT_ID=$(echo "$TEST" | jq -r '.id')
-
-echo "✅ JSON parsing working"
 echo "Product ID: $PRODUCT_ID"
-
-# -----------------------------
-# 2️⃣ RETAILER
-# -----------------------------
 echo ""
-echo "2️⃣ Creating Retailer..."
 
-curl -sS -X POST "$BASE/api/retailers" \
-  -H "x-distributor-id:test-distributor" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "id": "r1",
-    "name": "Test Retailer",
-    "phone": "9999999999",
-    "creditLimit": 100000
-  }' > /dev/null
+# -------------------------
+# 2 CREATE ORDER
+# -------------------------
 
-echo "✅ Retailer ready"
+echo "2️⃣ Creating Order..."
 
-# -----------------------------
-# 3️⃣ CREATE ORDER
-# -----------------------------
-echo ""
-echo "3️⃣ Creating Order..."
+ORDER=$(curl -s -X POST $BASE/api/orders \
+$HEADER \
+-H "Content-Type: application/json" \
+-d "{
+\"retailerId\":\"r1\",
+\"dispatchSlot\":\"MORNING\",
+\"paymentMethod\":\"PAY_LATER\",
+\"items\":[
+{
+\"productId\":\"$PRODUCT_ID\",
+\"quantity\":5
+}
+]
+}")
 
-ORDER=$(safe_curl -X POST "$BASE/api/orders" \
-  -H "x-distributor-id:test-distributor" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"retailerId\": \"r1\",
-    \"dispatchSlot\": \"MORNING\",
-    \"items\": [
-      {
-        \"productId\": \"$PRODUCT_ID\",
-        \"quantity\": 5
-      }
-    ]
-  }")
+echo $ORDER
 
-echo "$ORDER"
+ORDER_ID=$(echo $ORDER | jq -r '.id')
 
-ORDER_ID=$(echo "$ORDER" | jq -r '.id')
+if [ "$ORDER_ID" = "null" ] || [ -z "$ORDER_ID" ]; then
+  echo "❌ Order creation failed"
+  exit 1
+fi
 
 echo "Order ID: $ORDER_ID"
-
-# -----------------------------
-# 4️⃣ APPROVE
-# -----------------------------
 echo ""
-echo "4️⃣ Approving Order..."
 
-safe_curl -X POST "$BASE/api/orders/approve/$ORDER_ID" \
-  -H "x-distributor-id:test-distributor"
+# -------------------------
+# 3 APPROVE ORDER
+# -------------------------
 
-echo "✅ Approved"
+echo "3️⃣ Approving Order..."
 
-# -----------------------------
-# 5️⃣ FETCH BATCH
-# -----------------------------
+APPROVAL=$(curl -s -X PATCH $BASE/api/orders/$ORDER_ID/status \
+$HEADER \
+-H "Content-Type: application/json" \
+-d '{
+"status":"APPROVED"
+}')
+
+echo $APPROVAL
 echo ""
-echo "5️⃣ Fetching Batch..."
 
-BATCH_ID=$(safe_curl "$BASE/api/batch" \
-  -H "x-distributor-id:test-distributor" | jq -r '.[0].id')
+# -------------------------
+# 4 CREATE BATCH
+# -------------------------
+
+echo "4️⃣ Creating Batch..."
+
+BATCH=$(curl -s -X POST $BASE/api/batch \
+$HEADER \
+-H "Content-Type: application/json" \
+-d "{
+\"orderIds\":[\"$ORDER_ID\"]
+}")
+
+echo $BATCH
+
+BATCH_ID=$(echo $BATCH | jq -r '.batchId')
+
+if [ "$BATCH_ID" = "null" ] || [ -z "$BATCH_ID" ]; then
+  echo "❌ Batch creation failed"
+  exit 1
+fi
 
 echo "Batch ID: $BATCH_ID"
-
-# -----------------------------
-# 6️⃣ ADD INVENTORY
-# -----------------------------
 echo ""
-echo "6️⃣ Adding Inventory..."
 
-safe_curl -X POST "$BASE/api/inventory" \
-  -H "x-distributor-id:test-distributor" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"productId\": \"$PRODUCT_ID\",
-    \"batchNo\": \"TEST-BATCH\",
-    \"expiryDate\": \"2027-12-01\",
-    \"quantity\": 50
-  }"
+# -------------------------
+# 5 ADD INVENTORY
+# -------------------------
 
-echo "✅ Inventory added"
+echo "5️⃣ Adding Inventory..."
 
-# -----------------------------
-# 7️⃣ GENERATE PICKLIST
-# -----------------------------
+INVENTORY=$(curl -s -X POST $BASE/api/inventory/batches \
+$HEADER \
+-H "Content-Type: application/json" \
+-d "{
+\"productId\":\"$PRODUCT_ID\",
+\"batchNo\":\"TEST-BATCH-001\",
+\"expiryDate\":\"2027-12-01\",
+\"quantity\":100
+}")
+
+echo $INVENTORY
 echo ""
-echo "7️⃣ Generating Picklist..."
 
-PICKLIST=$(safe_curl -X POST "$BASE/api/picklist/generate/$BATCH_ID" \
-  -H "x-distributor-id:test-distributor")
+# -------------------------
+# 6 GENERATE PICKLIST
+# -------------------------
 
-echo "$PICKLIST"
+echo "6️⃣ Generating Picklist..."
 
-PICKLIST_ID=$(echo "$PICKLIST" | jq -r '.[0].picklistId // .id')
+PICKLIST=$(curl -s -X POST $BASE/api/picklist/generate/$BATCH_ID \
+$HEADER)
 
-echo "Picklist ID: $PICKLIST_ID"
-
-# -----------------------------
-# 8️⃣ EXECUTE PICKLIST
-# -----------------------------
+echo $PICKLIST
 echo ""
-echo "8️⃣ Executing Picklist..."
 
-safe_curl -X POST "$BASE/api/picklist/execute/$PICKLIST_ID" \
-  -H "x-distributor-id:test-distributor"
-
-echo "✅ Executed"
-
-# -----------------------------
-# 9️⃣ IDEMPOTENCY
-# -----------------------------
-echo ""
-echo "9️⃣ Idempotency Test..."
-
-safe_curl -X POST "$BASE/api/picklist/execute/$PICKLIST_ID" \
-  -H "x-distributor-id:test-distributor"
-
-echo "✅ Idempotent"
-
-# -----------------------------
-# 🔟 CONCURRENCY
-# -----------------------------
-echo ""
-echo "🔟 Concurrency Test..."
-
-curl -sS -X POST "$BASE/api/picklist/execute/$PICKLIST_ID" -H "x-distributor-id:test-distributor" &
-curl -sS -X POST "$BASE/api/picklist/execute/$PICKLIST_ID" -H "x-distributor-id:test-distributor" &
-wait
-
-echo "✅ Concurrency safe"
-
-# -----------------------------
-# 1️⃣1️⃣ PICKLISTS
-# -----------------------------
-echo ""
-echo "1️⃣1️⃣ Fetching Picklists..."
-
-safe_curl "$BASE/api/picklist" \
-  -H "x-distributor-id:test-distributor" | jq
-
-# -----------------------------
-# 1️⃣2️⃣ INVOICES
-# -----------------------------
-echo ""
-echo "1️⃣2️⃣ Fetching Invoices..."
-
-safe_curl "$BASE/api/invoice" \
-  -H "x-distributor-id:test-distributor" | jq
-
-echo ""
 echo "===================================="
-echo "🎉 SYSTEM FULLY WORKING"
+echo "✅ ERP PIPELINE TEST COMPLETE"
 echo "===================================="

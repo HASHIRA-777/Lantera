@@ -2,10 +2,7 @@ import { prisma } from "../../core/db/prisma";
 
 export const buildPicklist = async (batchId: string) => {
 
-  /* ===============================
-     VALIDATE BATCH
-  =============================== */
-
+  // ✅ Step 1: Get batch + distributor
   const batch = await prisma.dispatchBatch.findUnique({
     where: { id: batchId },
     select: { distributorId: true }
@@ -15,30 +12,34 @@ export const buildPicklist = async (batchId: string) => {
     throw new Error("Batch not found");
   }
 
-  /* ===============================
-     PREVENT DUPLICATE PICKLIST
-  =============================== */
+  const distributorId = batch.distributorId;
 
+  // ✅ Step 2: Check existing picklist (tenant-safe)
   const existing = await prisma.picklist.findFirst({
-    where: { batchId }
+    where: {
+      batchId,
+      distributorId
+    }
   });
 
   if (existing) {
     return prisma.picklistItem.findMany({
-      where: { picklistId: existing.id },
+      where: {
+        picklistId: existing.id,
+        distributorId
+      },
       include: { product: true }
     });
   }
 
-  /* ===============================
-     GROUP ORDER ITEMS
-  =============================== */
-
+  // ✅ Step 3: Group order items (tenant-safe)
   const groupedItems = await prisma.orderItem.groupBy({
     by: ["productId"],
     where: {
+      distributorId,
       order: {
-        batchId
+        batchId,
+        distributorId
       }
     },
     _sum: {
@@ -46,27 +47,21 @@ export const buildPicklist = async (batchId: string) => {
     }
   });
 
-  if (!groupedItems || groupedItems.length === 0) {
+  if (groupedItems.length === 0) {
     throw new Error("No order items found for this batch");
   }
 
-  /* ===============================
-     CREATE PICKLIST
-  =============================== */
-
+  // ✅ Step 4: Create picklist
   const picklist = await prisma.picklist.create({
     data: {
       batchId,
-      distributorId: batch.distributorId
+      distributorId
     }
   });
 
   const createdItems: any[] = [];
 
-  /* ===============================
-     ALLOCATE STOCK (FEFO)
-  =============================== */
-
+  // ✅ Step 5: FEFO allocation (tenant-safe)
   for (const item of groupedItems) {
 
     let remainingQty = item._sum.quantity || 0;
@@ -74,6 +69,7 @@ export const buildPicklist = async (batchId: string) => {
     const batches = await prisma.productBatch.findMany({
       where: {
         productId: item.productId,
+        distributorId,
         quantity: { gt: 0 }
       },
       orderBy: {
@@ -81,18 +77,11 @@ export const buildPicklist = async (batchId: string) => {
       }
     });
 
-    if (!batches || batches.length === 0) {
-      throw new Error(`No stock available for product ${item.productId}`);
-    }
-
     for (const batchItem of batches) {
 
       if (remainingQty <= 0) break;
 
       const available = batchItem.quantity;
-
-      if (available <= 0) continue;
-
       const allocate = Math.min(available, remainingQty);
 
       const pickItem = await prisma.picklistItem.create({
@@ -101,7 +90,8 @@ export const buildPicklist = async (batchId: string) => {
           productId: item.productId,
           batchId: batchItem.id,
           requiredQty: allocate,
-          pickedQty: 0
+          pickedQty: 0,
+          distributorId
         }
       });
 
@@ -110,54 +100,21 @@ export const buildPicklist = async (batchId: string) => {
       remainingQty -= allocate;
     }
 
-    /* ===============================
-       VALIDATION
-    =============================== */
-
     if (remainingQty > 0) {
-      throw new Error(
-        `Insufficient stock for product ${item.productId}`
-      );
+      throw new Error(`Insufficient stock for product ${item.productId}`);
     }
 
   }
 
-  /* ===============================
-     UPDATE BATCH STATUS
-  =============================== */
-
-  await prisma.dispatchBatch.update({
-    where: { id: batchId },
-    data: {
-      status: "PICKLIST_GENERATED"
-    }
-  });
-
-  /* ===============================
-     FETCH FINAL ITEMS WITH LOCATION
-  =============================== */
-
-  const finalItems = await prisma.picklistItem.findMany({
-    where: { picklistId: picklist.id },
+  // ✅ Step 6: Return items (tenant-safe)
+  return prisma.picklistItem.findMany({
+    where: {
+      picklistId: picklist.id,
+      distributorId
+    },
     include: {
-      product: true,
-      batch: true // ✅ NEW (for optimization)
+      product: true
     }
   });
 
-  /* ===============================
-     PICK OPTIMIZATION (SORT)
-  =============================== */
-
-  finalItems.sort((a: any, b: any) => {
-
-    return (
-      (a.batch?.bin || "").localeCompare(b.batch?.bin || "") ||
-      (a.batch?.rack || "").localeCompare(b.batch?.rack || "") ||
-      (a.batch?.shelf || "").localeCompare(b.batch?.shelf || "")
-    );
-
-  });
-
-  return finalItems;
 };

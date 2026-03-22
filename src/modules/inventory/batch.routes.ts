@@ -3,69 +3,70 @@ import { prisma } from "../../core/db/prisma";
 
 const router = Router();
 
-/* ===============================
-   CREATE INVENTORY BATCH
-================================ */
+/*
+ ADD INVENTORY BATCH
+*/
+router.post("/batches", async (req: any, res) => {
 
-router.post("/", async (req, res) => {
   try {
-    const distributorId = req.headers["x-distributor-id"] as string;
+
+    const distributorId = req.tenant?.distributorId;
 
     if (!distributorId) {
       return res.status(400).json({
-        error: "Missing distributor id"
+        error: "Distributor context missing"
       });
     }
 
     const { productId, batchNo, expiryDate, quantity } = req.body;
-
-    if (!productId || !batchNo || !expiryDate || !quantity) {
-      return res.status(400).json({
-        error: "Missing required fields",
-        body: req.body
-      });
-    }
 
     const batch = await prisma.productBatch.create({
       data: {
         productId,
         batchNo,
         expiryDate: new Date(expiryDate),
-        quantity: Number(quantity),
+        quantity,
         distributorId
       }
     });
 
     res.json(batch);
 
-  } catch (err: any) {
+  } catch (error) {
+
+    console.error(error);
+
     res.status(500).json({
-      error: "Failed to create inventory batch",
-      details: err.message
+      error: "Failed to create inventory batch"
     });
+
   }
+
 });
 
-/* ===============================
-   GET INVENTORY
-================================ */
+/*
+ GET INVENTORY BATCHES
+*/
+router.get("/batches", async (req: any, res) => {
 
-router.get("/", async (req, res) => {
   try {
-    const distributorId = req.headers["x-distributor-id"] as string;
+
+    const distributorId = req.tenant?.distributorId;
 
     const batches = await prisma.productBatch.findMany({
-      where: { distributorId },
-      orderBy: { createdAt: "desc" }
+      where: { distributorId }
     });
 
     res.json(batches);
 
-  } catch (err: any) {
+  } catch (error) {
+
     res.status(500).json({
-      error: "Failed to fetch inventory"
+      error: "Failed to fetch batches"
     });
+
   }
+
 });
 
 export default router;

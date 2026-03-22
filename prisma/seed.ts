@@ -71,21 +71,23 @@ async function main() {
 
   // ORDER ITEMS
   await prisma.orderItem.createMany({
-    data: [
-      {
-        orderId: order.id,
-        productId: product1.id,
-        quantity: 20,
-        price: 25.5
-      },
-      {
-        orderId: order.id,
-        productId: product2.id,
-        quantity: 10,
-        price: 14.2
-      }
-    ]
-  });
+  data: [
+    {
+      orderId: order.id,
+      productId: product1.id,
+      quantity: 20,
+      price: 25.5,
+      distributorId: distributor.id
+    },
+    {
+      orderId: order.id,
+      productId: product2.id,
+      quantity: 10,
+      price: 14.2,
+      distributorId: distributor.id
+    }
+  ]
+});
 
   // Product Batch
  await prisma.productBatch.createMany({

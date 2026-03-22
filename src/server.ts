@@ -3,37 +3,42 @@ import cors from "cors";
 import dotenv from "dotenv";
 import routes from "./routes";
 import { tenantMiddleware } from "./core/tenant/tenant.middleware";
-import returnRoutes from "./modules/returns/returns.routes"
+import returnRoutes from "./modules/returns/returns.routes";
 
 dotenv.config();
 
 const app = express();
-/*
- TenantMiddleware
-*/
-app.use("/api", tenantMiddleware); 
 
-/*
-  Middleware
-*/
+/* ===============================
+   GLOBAL LOGGER
+================================ */
+app.use((req, _res, next) => {
+  console.log("GLOBAL HIT:", req.method, req.url);
+  next();
+});
+
+/* ===============================
+   CORE MIDDLEWARE (MOVE UP)
+================================ */
 app.use(cors());
-app.use(express.json());
+app.use(express.json());   // ✅ MUST COME BEFORE ANY CUSTOM MIDDLEWARE
 
-/*
-  API routes
-*/
+/* ===============================
+   TENANT MIDDLEWARE (MOVE DOWN)
+================================ */
+
+/* ===============================
+   API ROUTES
+================================ */
 app.use("/api", routes);
 
-/*
-  Test route
-*/
+/* ===============================
+   TEST ROUTES
+================================ */
 app.get("/test", (_req, res) => {
   res.send("Lantera test working");
 });
 
-/*
-  Health check
-*/
 app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
@@ -41,12 +46,14 @@ app.get("/health", (_req, res) => {
   });
 });
 
-/*
-  Returns routes
-*/
-
+/* ===============================
+   RETURNS ROUTES
+================================ */
 app.use("/api/returns", returnRoutes);
 
+/* ===============================
+   START SERVER
+================================ */
 const PORT = Number(process.env.PORT) || 5000;
 
 app.listen(PORT, "0.0.0.0", () => {

@@ -7,19 +7,10 @@ datasource db {
   url      = "file:./dev.db"
 }
 
-// ===============================
-// CORE MODELS
-// ===============================
-
 model Distributor {
   id        String   @id @default(uuid())
   name      String
   createdAt DateTime @default(now())
-
-  gstin       String?
-  drugLicense String?
-  address     String?
-  state       String?
 
   users          User[]
   retailers      Retailer[]
@@ -30,6 +21,16 @@ model Distributor {
   productBatches ProductBatch[]
   ledgerEntries  LedgerEntry[]
   stockMovements StockMovement[]
+
+  // ✅ ADD THESE (missing reverse relations)
+  orderItems       OrderItem[]
+  picklistItems    PicklistItem[]
+  invoiceItems     InvoiceItem[]
+  salesReturnItems SalesReturnItem[]
+
+  invoices      Invoice[]
+  invoiceSeries InvoiceSeries[]
+  salesReturns  SalesReturn[]
 }
 
 model User {
@@ -55,12 +56,6 @@ model Retailer {
   outstanding   Float  @default(0)
   distributorId String
 
-  address String?
-  state   String?
-  zone    String?
-
-  discountPercent Float @default(0)
-
   ledger       LedgerEntry[]
   orders       Order[]
   users        User[]
@@ -73,17 +68,11 @@ model Retailer {
 }
 
 model Product {
-  id           String @id @default(uuid())
-  name         String
-  manufacturer String
-
-  ptr Float
-  mrp Float
-
-  gstRate Float   @default(12)
-  hsnCode String  @default("3004")
-  scheme  String?
-
+  id            String   @id @default(uuid())
+  name          String
+  manufacturer  String
+  ptr           Float
+  mrp           Float    @default(0)
   stock         String   @default("IN_STOCK")
   distributorId String
   createdAt     DateTime @default(now())
@@ -97,10 +86,6 @@ model Product {
 
   @@index([distributorId])
 }
-
-// ===============================
-// ORDER FLOW
-// ===============================
 
 model DispatchBatch {
   id            String   @id @default(uuid())
@@ -116,6 +101,37 @@ model DispatchBatch {
   picklists Picklist[]
 
   distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
+}
+
+model Picklist {
+  id            Int      @id @default(autoincrement())
+  batchId       String
+  distributorId String
+  createdAt     DateTime @default(now())
+
+  batch       DispatchBatch  @relation(fields: [batchId], references: [id])
+  items       PicklistItem[]
+  distributor Distributor    @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
+}
+
+model PicklistItem {
+  id            Int    @id @default(autoincrement())
+  picklistId    Int
+  productId     String
+  requiredQty   Int
+  pickedQty     Int    @default(0)
+  batchId       String
+  distributorId String
+
+  product     Product     @relation(fields: [productId], references: [id])
+  picklist    Picklist    @relation(fields: [picklistId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
 }
 
 model Order {
@@ -139,53 +155,39 @@ model Order {
   distributor Distributor    @relation(fields: [distributorId], references: [id])
 
   items OrderItem[]
+
+  @@index([distributorId])
 }
 
 model OrderItem {
-  id        String @id @default(uuid())
-  orderId   String
-  productId String
-  quantity  Int
-  price     Float
+  id            String @id @default(uuid())
+  orderId       String
+  productId     String
+  quantity      Int
+  price         Float
+  distributorId String
 
-  product Product @relation(fields: [productId], references: [id])
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id])
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
 }
 
-// ===============================
-// WAREHOUSE
-// ===============================
-
-model Picklist {
-  id            Int      @id @default(autoincrement())
-  batchId       String
+model LedgerEntry {
+  id            String   @id @default(uuid())
+  retailerId    String
   distributorId String
+  amount        Float
+  type          String
+  referenceId   String?
   createdAt     DateTime @default(now())
 
-  status String  @default("CREATED") // NEW
-  locked Boolean @default(false) // NEW
+  retailer    Retailer    @relation(fields: [retailerId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
 
-  batch       DispatchBatch  @relation(fields: [batchId], references: [id])
-  items       PicklistItem[]
-  distributor Distributor    @relation(fields: [distributorId], references: [id])
+  @@index([distributorId])
 }
-
-model PicklistItem {
-  id          Int    @id @default(autoincrement())
-  picklistId  Int
-  productId   String
-  requiredQty Int
-  pickedQty   Int    @default(0)
-  batchId     String
-
-  batch    ProductBatch @relation(fields: [batchId], references: [id])
-  product  Product      @relation(fields: [productId], references: [id])
-  picklist Picklist     @relation(fields: [picklistId], references: [id])
-}
-
-// ===============================
-// INVENTORY
-// ===============================
 
 model ProductBatch {
   id            String   @id @default(uuid())
@@ -200,11 +202,11 @@ model ProductBatch {
   rack  String?
   shelf String?
 
-  product       Product         @relation(fields: [productId], references: [id])
-  movements     StockMovement[]
-  picklistItems PicklistItem[]
+  product     Product         @relation(fields: [productId], references: [id])
+  movements   StockMovement[]
+  distributor Distributor     @relation(fields: [distributorId], references: [id])
 
-  distributor Distributor @relation(fields: [distributorId], references: [id])
+  @@index([distributorId])
 }
 
 model StockMovement {
@@ -218,24 +220,13 @@ model StockMovement {
 
   batch       ProductBatch @relation(fields: [batchId], references: [id])
   distributor Distributor  @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
 }
 
 // ===============================
-// FINANCE
+// INVOICE SYSTEM
 // ===============================
-
-model LedgerEntry {
-  id            String   @id @default(uuid())
-  retailerId    String
-  distributorId String
-  amount        Float
-  type          String
-  referenceId   String?
-  createdAt     DateTime @default(now())
-
-  retailer    Retailer    @relation(fields: [retailerId], references: [id])
-  distributor Distributor @relation(fields: [distributorId], references: [id])
-}
 
 model Invoice {
   id            String @id @default(uuid())
@@ -248,26 +239,27 @@ model Invoice {
   subtotal Float
   sgst     Float
   cgst     Float
-  igst     Float @default(0)
   roundoff Float
   total    Float
-
-  placeOfSupply String?
 
   status    String   @default("GENERATED")
   createdAt DateTime @default(now())
 
   items InvoiceItem[]
 
-  retailer Retailer @relation(fields: [retailerId], references: [id])
+  retailer    Retailer    @relation(fields: [retailerId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
 }
 
 model InvoiceItem {
   id String @id @default(uuid())
 
-  invoiceId String
-  productId String
-  batchId   String?
+  invoiceId     String
+  productId     String
+  batchId       String?
+  distributorId String
 
   quantity Int
   rate     Float
@@ -278,8 +270,11 @@ model InvoiceItem {
 
   total Float
 
-  invoice Invoice @relation(fields: [invoiceId], references: [id])
-  product Product @relation(fields: [productId], references: [id])
+  invoice     Invoice     @relation(fields: [invoiceId], references: [id])
+  product     Product     @relation(fields: [productId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
 }
 
 model InvoiceSeries {
@@ -287,11 +282,12 @@ model InvoiceSeries {
   prefix        String
   currentNumber Int
   financialYear String
-}
+  distributorId String
 
-// ===============================
-// RETURNS
-// ===============================
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@unique([distributorId, prefix, financialYear])
+}
 
 model SalesReturn {
   id            String  @id @default(uuid())
@@ -306,7 +302,10 @@ model SalesReturn {
 
   items SalesReturnItem[]
 
-  retailer Retailer @relation(fields: [retailerId], references: [id])
+  retailer    Retailer    @relation(fields: [retailerId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
 }
 
 model SalesReturnItem {
@@ -314,9 +313,13 @@ model SalesReturnItem {
   salesReturnId String
   productId     String
   batchId       String?
+  distributorId String
 
   quantity     Int
   refundAmount Float
 
   salesReturn SalesReturn @relation(fields: [salesReturnId], references: [id])
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+
+  @@index([distributorId])
 }

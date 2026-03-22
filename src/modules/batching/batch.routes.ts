@@ -1,64 +1,36 @@
 import { Router } from "express";
-import { prisma } from "../../core/db/prisma";
+
+import {
+  createBatch,
+  getBatches,
+  getSingleBatch,
+  changeBatchStatus
+} from "./batch.controller";
 
 const router = Router();
+
+/* ===============================
+   CREATE BATCH
+================================ */
+
+router.post("/", createBatch);
 
 /* ===============================
    GET ALL BATCHES
 ================================ */
 
-router.get("/", async (req, res) => {
-  try {
-    const distributorId = req.headers["x-distributor-id"] as string;
-
-    if (!distributorId) {
-      return res.status(400).json({
-        error: "Missing distributor id"
-      });
-    }
-
-    const batches = await prisma.dispatchBatch.findMany({
-      where: { distributorId },
-      orderBy: { createdAt: "desc" },
-      include: {
-        orders: true
-      }
-    });
-
-    res.json(batches);
-
-  } catch (err: any) {
-    res.status(500).json({
-      error: "Failed to fetch batches"
-    });
-  }
-});
+router.get("/", getBatches);
 
 /* ===============================
-   CREATE BATCH (MANUAL - OPTIONAL)
+   GET SINGLE BATCH
 ================================ */
 
-router.post("/", async (req, res) => {
-  try {
-    const distributorId = req.headers["x-distributor-id"] as string;
+router.get("/:id", getSingleBatch);
 
-    const batch = await prisma.dispatchBatch.create({
-      data: {
-        distributorId,
-        status: "PENDING"
-      }
-    });
+/* ===============================
+   UPDATE STATUS
+================================ */
 
-    res.json({
-      message: "Batch created successfully",
-      batchId: batch.id
-    });
-
-  } catch (err: any) {
-    res.status(500).json({
-      error: "Failed to create batch"
-    });
-  }
-});
+router.patch("/:id/status", changeBatchStatus);
 
 export default router;

@@ -1,115 +1,95 @@
-import { prisma } from "../../core/db/prisma";
+import { prisma } from "../../core/db/prisma"
 
-/* ===============================
-   CREATE SALES RETURN + CREDIT NOTE
-================================ */
+export async function createSalesReturn(data: any) {
 
-export const createSalesReturn = async (data: any) => {
+  const { invoiceId, items, distributorId } = data
 
-  const {
-    distributorId,
-    retailerId,
-    invoiceId,
-    items
-  } = data;
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId }
+  })
 
-  let totalAmount = 0;
+  if (!invoice) {
+    throw new Error("Invoice not found")
+  }
 
-  const returnItems: any[] = [];
+  let total = 0
+
+  const returnItems: any[] = []
 
   for (const item of items) {
 
-    const product = await prisma.product.findUnique({
-      where: { id: item.productId }
-    });
+    const batch = await prisma.productBatch.findUnique({
+      where: { id: item.batchId }
+    })
 
-    if (!product) {
-      throw new Error("Product not found");
-    }
+    if (!batch) throw new Error("Batch not found")
 
-    const refund = item.quantity * product.ptr;
+    const amount = item.quantity * item.rate
 
-    totalAmount += refund;
+    total += amount
 
     returnItems.push({
       productId: item.productId,
       batchId: item.batchId,
       quantity: item.quantity,
-      refundAmount: refund
-    });
+      amount
+    })
 
-    /* ===============================
-       RESTORE STOCK
-    =============================== */
+    /* restore stock */
 
-    if (item.batchId) {
-      await prisma.productBatch.update({
-        where: { id: item.batchId },
-        data: {
-          quantity: {
-            increment: item.quantity
-          }
-        }
-      });
+    await prisma.productBatch.update({
+      where: { id: item.batchId },
+      data: {
+        quantity: { increment: item.quantity }
+      }
+    })
 
-      await prisma.stockMovement.create({
-        data: {
-          batchId: item.batchId,
-          distributorId,
-          quantity: item.quantity,
-          type: "RETURN",
-          reference: invoiceId
-        }
-      });
-    }
+    await prisma.stockMovement.create({
+      data: {
+        batchId: item.batchId,
+        distributorId,
+        quantity: item.quantity,
+        type: "SALES_RETURN",
+        reference: invoiceId
+      }
+    })
 
   }
 
-  /* ===============================
-     CREATE SALES RETURN
-  =============================== */
-
   const salesReturn = await prisma.salesReturn.create({
     data: {
-      distributorId,
-      retailerId,
       invoiceId,
-      totalAmount,
+      retailerId: invoice.retailerId,
+      distributorId,
+      totalAmount: total,
       items: {
         create: returnItems
       }
-    }
-  });
+    },
+    include: { items: true }
+  })
 
-  /* ===============================
-     CREDIT NOTE (LEDGER REVERSAL)
-  =============================== */
+  /* ledger credit */
 
   await prisma.ledgerEntry.create({
     data: {
+      retailerId: invoice.retailerId,
       distributorId,
-      retailerId,
-      amount: -totalAmount, // 🔥 reduce receivable
-      type: "CREDIT_NOTE",
+      amount: -total,
+      type: "SALES_RETURN",
       referenceId: salesReturn.id
     }
-  });
-
-  /* ===============================
-     UPDATE RETAILER OUTSTANDING
-  =============================== */
+  })
 
   await prisma.retailer.update({
-    where: { id: retailerId },
+    where: { id: invoice.retailerId },
     data: {
       outstanding: {
-        decrement: totalAmount
+        decrement: total
       }
     }
-  });
+  })
 
-  return {
-    message: "Sales return processed",
-    creditNoteAmount: totalAmount
-  };
-};
+  return salesReturn
+
+}

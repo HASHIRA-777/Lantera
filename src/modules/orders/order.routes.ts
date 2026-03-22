@@ -2,35 +2,32 @@ import { Router } from "express";
 
 import {
   createOrder,
-  getOrders,
-  updateOrderStatus,
-  approveOrder   // ✅ FIX: added
+  createManualOrder,
+  getRetailerOrders,
+  getDistributorOrders,
+  updateOrderStatus
 } from "./order.controller";
 
 const router = Router();
 
 /* ===============================
-   CREATE ORDER
+   ORDER ROUTES
 ================================ */
 
-router.post("/", createOrder);
+router.get("/", (req, res) => getDistributorOrders(req as any, res));
 
-/* ===============================
-   GET ORDERS
-================================ */
+router.get("/retailer/:id", (req, res) =>
+  getRetailerOrders(req as any, res)
+);
 
-router.get("/", getOrders);
+router.post("/", (req, res) => createOrder(req as any, res));
 
-/* ===============================
-   UPDATE STATUS
-================================ */
+router.patch("/:id/status", (req, res) =>
+  updateOrderStatus(req as any, res)
+);
 
-router.patch("/:id/status", updateOrderStatus);
-
-/* ===============================
-   APPROVE ORDER (NEW)
-================================ */
-
-router.post("/approve/:id", approveOrder); // ✅ better API design
+router.post("/manual", (req, res) =>
+  createManualOrder(req as any, res)
+);
 
 export default router;

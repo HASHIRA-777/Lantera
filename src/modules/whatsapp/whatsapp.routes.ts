@@ -1,12 +1,8 @@
-import { Router } from "express";
-import {
-  receiveMessage,
-  confirmOrder
-} from "./whatsapp.controller";
+import { Router } from "express"
+import { createWhatsappOrder } from "./whatsapp.controller"
 
-const router = Router();
+const router = Router()
 
-router.post("/incoming", receiveMessage);
-router.post("/confirm", confirmOrder);
+router.post("/order", createWhatsappOrder)
 
-export default router;
+export default router

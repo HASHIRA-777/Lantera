@@ -1,119 +1,321 @@
+import { Response } from "express";
 import { prisma } from "../../core/db/prisma";
+import { TenantRequest } from "../../core/tenant/tenant.middleware";
 import { assignOrderToBatch } from "../batching/batch.service";
+import { autoAssignSlot } from "../batching/slot.engine";
+
+/* ===============================
+   HELPER FUNCTIONS
+================================ */
+
+function calculateRisk(outstanding: number, creditLimit: number) {
+  if (creditLimit === 0) return "UNKNOWN";
+
+  const ratio = outstanding / creditLimit;
+
+  if (ratio >= 0.85) return "HIGH";
+  if (ratio >= 0.5) return "MEDIUM";
+
+  return "LOW";
+}
 
 /* ===============================
    CREATE ORDER
 ================================ */
 
-export const createOrder = async (req: any, res: any) => {
+export const createOrder = async (req: TenantRequest, res: Response) => {
   try {
     const distributorId = req.tenant?.distributorId;
 
-    const { retailerId, items, dispatchSlot } = req.body;
+    if (!distributorId) {
+      return res.status(400).json({ error: "Distributor context missing" });
+    }
 
-    if (!retailerId) {
-      return res.status(400).json({
-        error: "Retailer required"
+    const { retailerId, items, paymentMethod, dispatchSlot } = req.body;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({ error: "No items provided" });
+    }
+
+    let totalValue = 0;
+    const orderItemsData: any[] = [];
+
+    for (const item of items) {
+      const product = await prisma.product.findFirst({
+        where: {
+          id: item.productId,
+          distributorId
+        }
+      });
+
+      if (!product) {
+        throw new Error("Product not found");
+      }
+
+      const price = product.ptr;
+      const quantity = item.quantity;
+
+      totalValue += price * quantity;
+
+      orderItemsData.push({
+        productId: product.id,
+        quantity,
+        price,
+        distributorId
       });
     }
+
+    const isPayLater = paymentMethod === "PAY_LATER";
+
+    // ✅ SMART SLOT DECISION (outside transaction)
+    const finalSlot =
+      dispatchSlot ||
+      await autoAssignSlot(distributorId);
+
+    console.log("Dispatch decision:", {
+      manual: dispatchSlot,
+      final: finalSlot
+    });
+
+    const result = await prisma.$transaction(async (tx) => {
+
+      const retailer = await tx.retailer.findFirst({
+        where: {
+          id: retailerId,
+          distributorId
+        },
+        select: {
+          outstanding: true,
+          creditLimit: true
+        }
+      });
+
+      if (!retailer) {
+        throw new Error("Retailer not found");
+      }
+
+      if (isPayLater) {
+        const projectedOutstanding =
+          retailer.outstanding + totalValue;
+
+        if (projectedOutstanding > retailer.creditLimit) {
+          throw new Error("Credit limit exceeded");
+        }
+      }
+
+      const order = await tx.order.create({
+        data: {
+          retailerId,
+          distributorId,
+          totalValue,
+          dispatchSlot: finalSlot, // ✅ smart + manual hybrid
+          paymentStatus: isPayLater ? "PENDING" : "PAID",
+          status: "ORDER_PLACED",
+          priority: "NORMAL",
+          items: {
+            create: orderItemsData
+          }
+        },
+        include: { items: true }
+      });
+
+      if (isPayLater) {
+        await tx.retailer.update({
+          where: { id: retailerId },
+          data: {
+            outstanding: { increment: totalValue }
+          }
+        });
+
+        await tx.ledgerEntry.create({
+          data: {
+            retailerId,
+            distributorId,
+            amount: totalValue,
+            type: "CREDIT_UTILIZED",
+            referenceId: order.id
+          }
+        });
+      }
+
+      return order;
+    });
+
+    // ✅ SMART BATCHING (unchanged, safe)
+    await assignOrderToBatch(result.id);
+
+    // ✅ fetch updated order (with batchId)
+    const updatedOrder = await prisma.order.findUnique({
+  where: { id: result.id },
+  include: {
+    items: true
+  }
+    });
+
+  res.status(201).json(updatedOrder);
+  
+   } catch (error: any) {
+     console.error(error);
+
+     res.status(400).json({
+      error: error.message || "Failed to create order"
+    });
+  }
+};
+
+/* ===============================
+   CREATE MANUAL ORDER
+================================ */
+
+export const createManualOrder = async (req: TenantRequest, res: Response) => {
+  try {
+    const distributorId = req.tenant?.distributorId;
+
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
+
+    const { retailerId, items } = req.body;
 
     if (!items || items.length === 0) {
       return res.status(400).json({
-        error: "Items required"
-      });
-    }
-
-    // ✅ Ensure retailer exists (CRITICAL FIX)
-    const retailer = await prisma.retailer.findUnique({
-      where: { id: retailerId }
-    });
-
-    if (!retailer) {
-      return res.status(404).json({
-        error: "Retailer not found"
+        error: "No items provided"
       });
     }
 
     let totalValue = 0;
-    const orderItems: any[] = [];
 
-    for (const item of items) {
+    const orderItems = items.map((item: any) => {
+      totalValue += item.price * item.quantity;
 
-      const product = await prisma.product.findUnique({
-        where: { id: item.productId }
-      });
-
-      if (!product) {
-        return res.status(400).json({
-          error: `Invalid product ${item.productId}`
-        });
-      }
-
-      const price = product.ptr;
-      const value = price * item.quantity;
-
-      totalValue += value;
-
-      orderItems.push({
+      return {
         productId: item.productId,
         quantity: item.quantity,
-        price
-      });
-    }
+        price: item.price,
+        distributorId
+      };
+    });
 
     const order = await prisma.order.create({
       data: {
         retailerId,
         distributorId,
         totalValue,
-        status: "ORDER_PLACED",
+        dispatchSlot: "MANUAL",
         paymentStatus: "PENDING",
-        dispatchSlot: dispatchSlot || "GENERAL", // ✅ SAFE DEFAULT
+        status: "ORDER_PLACED",
+        priority: "NORMAL",
         items: {
           create: orderItems
         }
       },
       include: {
-        items: true,
-        retailer: true
+        items: true
       }
     });
 
-    res.json(order);
+    await assignOrderToBatch(order.id);
 
-  } catch (error: any) {
+    res.status(201).json(order);
+
+  } catch (error) {
+    console.error(error);
+
     res.status(500).json({
-      error: "Failed to create order",
-      details: error.message
+      error: "Failed to create manual order"
     });
   }
 };
 
 /* ===============================
-   GET ORDERS (FIXED TENANT)
+   GET RETAILER ORDERS
 ================================ */
 
-export const getOrders = async (req: any, res: any) => {
+export const getRetailerOrders = async (req: TenantRequest, res: Response) => {
   try {
+    const { id } = req.params;
     const distributorId = req.tenant?.distributorId;
-    const { status } = req.query;
+
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
 
     const orders = await prisma.order.findMany({
       where: {
-        distributorId,
-        ...(status && { status: String(status) })
+        retailerId: id,
+        distributorId
       },
       include: {
-        items: true,
-        retailer: true
+        items: {
+          include: { product: true }
+        }
+      },
+      orderBy: { createdAt: "desc" }
+    });
+
+    res.json(orders);
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to fetch retailer orders"
+    });
+  }
+};
+
+/* ===============================
+   GET DISTRIBUTOR ORDERS
+================================ */
+
+export const getDistributorOrders = async (req: TenantRequest, res: Response) => {
+  try {
+    const distributorId = req.tenant?.distributorId;
+
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
+
+    const orders = await prisma.order.findMany({
+      where: { distributorId },
+      include: {
+        retailer: true,
+        items: {
+          include: { product: true }
+        }
       },
       orderBy: {
         createdAt: "desc"
       }
     });
 
-    res.json(orders);
-  } catch (err) {
+    const enrichedOrders = orders.map(order => {
+      const ageMinutes =
+        Math.floor((Date.now() - order.createdAt.getTime()) / 60000);
+
+      const risk = calculateRisk(
+        order.retailer.outstanding,
+        order.retailer.creditLimit
+      );
+
+      return {
+        ...order,
+        ageMinutes,
+        risk
+      };
+    });
+
+    res.json(enrichedOrders);
+
+  } catch (error) {
+    console.error(error);
+
     res.status(500).json({
       error: "Failed to fetch orders"
     });
@@ -121,53 +323,43 @@ export const getOrders = async (req: any, res: any) => {
 };
 
 /* ===============================
-   UPDATE STATUS
+   UPDATE ORDER STATUS
 ================================ */
 
-export const updateOrderStatus = async (req: any, res: any) => {
+export const updateOrderStatus = async (req: TenantRequest, res: Response) => {
   try {
-    const orderId = req.params.id;
+    const { id } = req.params;
     const { status } = req.body;
 
-    const updated = await prisma.order.update({
-      where: { id: orderId },
+    const distributorId = req.tenant?.distributorId;
+
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
+
+    const result = await prisma.order.updateMany({
+      where: {
+        id,
+        distributorId
+      },
       data: { status }
     });
 
-    res.json(updated);
+    if (result.count === 0) {
+      return res.status(404).json({
+        error: "Order not found"
+      });
+    }
+
+    res.json({ success: true });
 
   } catch (error) {
+    console.error(error);
+
     res.status(500).json({
-      error: "Failed to update order"
-    });
-  }
-};
-
-/* ===============================
-   APPROVE ORDER (AUTO PIPELINE)
-================================ */
-
-export const approveOrder = async (req: any, res: any) => {
-  try {
-    const { id } = req.params;
-
-    const order = await prisma.order.update({
-      where: { id },
-      data: { status: "APPROVED" }
-    });
-
-    // ✅ AUTO PIPELINE TRIGGER
-    await assignOrderToBatch(id);
-
-    res.json({
-      message: "Order approved and sent to batching",
-      order
-    });
-
-  } catch (err: any) {
-    res.status(500).json({
-      error: "Failed to approve order",
-      details: err.message
+      error: "Failed to update order status"
     });
   }
 };
