@@ -2,12 +2,17 @@ import { Request, Response } from "express"
 import { prisma } from "../../core/db/prisma"
 
 export const createProduct = async (req: Request, res: Response) => {
-
   try {
+    const { name, manufacturer, ptr, mrp, gstRate, discount, hsnCode } = req.body;
 
-    const distributorId = (req as any).tenant?.distributorId
+    const distributorId = (req as any).tenant?.distributorId;
 
-    const { name, manufacturer, ptr, mrp } = req.body
+    // ✅ IMPORTANT CHECK
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
 
     const product = await prisma.product.create({
       data: {
@@ -15,18 +20,19 @@ export const createProduct = async (req: Request, res: Response) => {
         manufacturer,
         ptr,
         mrp,
-        distributorId
+        gstRate: gstRate || 12,
+        discount: discount || 0,
+        hsnCode,
+        distributorId // ✅ FIXED
       }
-    })
+    });
 
-    res.json(product)
+    res.json(product);
 
-  } catch (err) {
-
+  } catch (error) {
+    console.error(error);
     res.status(500).json({
       error: "Failed to create product"
-    })
-
+    });
   }
-
-}
+};

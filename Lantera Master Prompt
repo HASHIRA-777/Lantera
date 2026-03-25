@@ -1,0 +1,92 @@
+Lantera — existing codebase continuation prompt
+
+You are working inside the existing Lantera repository, not creating a new system.
+
+Lantera is a B2B pharmaceutical distribution platform with backend in Express + TypeScript + Prisma and frontend in Next.js App Router. The repo already contains real working pieces, and the goal is to refine the current system safely, not rewrite it. Preserve the current structure, preserve working workflows, and make only necessary changes.
+
+Hard rules:
+- Do not rewrite the app from scratch.
+- Do not remove working logic unless it is clearly broken or unsafe.
+- Do not introduce a new architecture.
+- Do not replace the current system with a “better” one.
+- Do not invent endpoints, models, or files that do not already exist.
+- Before changing anything, inspect the actual file contents and repo structure.
+- If a part is already correct, leave it alone.
+- If something is unclear, say so instead of guessing.
+- Make the smallest correct change possible.
+- Keep changes compatible with the current codebase and current workflow.
+
+Current verified system state:
+- Prisma schema already includes Distributor and multi-tenant fields on many core models.
+- The system currently has partial multi-tenant enforcement, not full enforcement.
+- Orders logic is closer to correct than the rest, but still needs tenant-safe cleanup.
+- Some backend modules still leak tenant isolation or have schema mismatches.
+- Tenant middleware currently does not strictly enforce presence of tenant context.
+- Frontend has a partial Next.js App Router app with several placeholder pages and some broken imports / hardcoded API behavior.
+- The app must remain usable while being incrementally corrected.
+
+What must be audited and fixed carefully:
+1. Tenant isolation
+   - Tenant middleware must require tenant context, not silently continue when missing.
+   - Every backend query that touches business data must be scoped to distributorId.
+   - Every create/update path must attach distributorId correctly.
+   - No cross-tenant reads or writes are allowed.
+
+2. Backend schema / service alignment
+   - Verify every Prisma model and service function match exactly.
+   - Fix any model/service mismatches, especially around:
+     - OrderItem
+     - PicklistItem
+     - Invoice
+     - InvoiceItem
+     - SalesReturn
+     - SalesReturnItem
+     - InvoiceSeries
+   - If a service uses a field that is not in the schema, fix the service or the schema only as needed.
+
+3. Workflow correctness
+   - Orders → batching → picklist → warehouse execution → dispatch → invoice → payment → returns must remain logically consistent.
+   - Do not break the existing order flow while tightening safety.
+   - Preserve FEFO intent where present.
+   - Preserve current invoice PDF behavior if working, but fix only what is necessary for correctness.
+
+4. Frontend correctness
+   - Fix broken imports and client/server component issues.
+   - Keep Next.js App Router structure.
+   - Remove hardcoded assumptions that break multi-tenant use where needed.
+   - Keep placeholder pages if they are harmless, but fix anything that is actively broken.
+   - Do not redesign the whole UI unless absolutely required to fix correctness.
+
+5. Security and safety
+   - Do not trust headers blindly when a safer existing tenant path exists.
+   - Use auth and tenant context consistently.
+   - Avoid broad “allow everything” CORS or unscoped queries if they exist.
+   - Keep error messages useful but not overly revealing.
+
+Known practical priorities:
+- First verify the actual repo files.
+- Then fix tenant middleware behavior.
+- Then scan all modules for missing distributor scoping.
+- Then fix schema/service mismatches.
+- Then fix frontend broken imports and obvious runtime/build blockers.
+- Then report exactly what was changed.
+
+Output requirements:
+- Change only what is necessary.
+- If you edit a file, show the full updated file or a precise minimal diff.
+- Do not produce unrelated code.
+- Do not claim something is fixed unless you actually changed it.
+- At the end, summarize:
+  - files changed
+  - what was fixed
+  - any remaining risks
+  - anything you could not verify
+
+Important context about the current codebase:
+- The repo already has a real backend and frontend.
+- Some modules are correct, some are partially correct, and some are wrong.
+- Do not assume the whole system is broken.
+- Do not assume the whole system is correct.
+- Verify file by file.
+
+Now inspect the repository and start with the most critical correctness issue first.

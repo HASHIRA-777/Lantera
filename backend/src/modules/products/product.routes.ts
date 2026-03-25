@@ -1,7 +1,12 @@
 import { Router } from "express";
 import { prisma } from "../../core/db/prisma";
+import { tenantMiddleware } from "../../core/tenant/tenant.middleware";
+import { authenticate } from "../../middleware/auth.middleware";
+import { createProduct } from "./product.controller";
 
 const router = Router();
+
+router.post("/", authenticate, tenantMiddleware, createProduct);
 
 /* CREATE PRODUCT */
 router.post("/", async (req, res) => {
@@ -46,5 +51,6 @@ router.get("/", async (req, res) => {
   res.json(products);
 
 });
+
 
 export default router;

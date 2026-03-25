@@ -1,20 +1,39 @@
+import { Request, Response, NextFunction } from "express";
+import jwt from "jsonwebtoken";
 
-import { Request,Response,NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+export const authenticate = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const authHeader = req.headers.authorization;
 
-export const authenticate = (req:Request,res:Response,next:NextFunction)=>{
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({
+        error: "No token provided"
+      });
+    }
 
-const header = req.headers.authorization;
-if(!header) return res.status(401).json({error:"Unauthorized"});
+    const token = authHeader.split(" ")[1];
 
-const token = header.split(" ")[1];
+    console.log("TOKEN RECEIVED:", token);
 
-try{
-const decoded:any = jwt.verify(token,process.env.JWT_SECRET || "lantera_secret");
-(req as any).user = decoded;
-next();
-}catch{
-res.status(401).json({error:"Invalid token"});
-}
+    // ✅ FIX: assign decoded properly
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!);
 
+    console.log("DECODED:", decoded);
+
+    // ✅ attach user
+    (req as any).user = decoded;
+
+    next();
+
+  } catch (error) {
+    console.error("Auth error:", error);
+
+    return res.status(401).json({
+      error: "Invalid token"
+    });
+  }
 };

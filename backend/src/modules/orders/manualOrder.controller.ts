@@ -1,24 +1,41 @@
+import { Response } from "express";
+import { prisma } from "../../core/db/prisma";
+import { TenantRequest } from "../../core/tenant/tenant.middleware";
+
 export const createManualOrder = async (req: TenantRequest, res: Response) => {
 
   try {
 
-    const distributorId = req.tenant?.distributorId
+    const distributorId = req.tenant?.distributorId;
 
-    const { retailerId, items } = req.body
+    if (!distributorId) {
+      return res.status(400).json({
+        error: "Distributor context missing"
+      });
+    }
 
-    let totalValue = 0
+    const { retailerId, items } = req.body;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({
+        error: "No items provided"
+      });
+    }
+
+    let totalValue = 0;
 
     const orderItems = items.map((i: any) => {
 
-      totalValue += i.price * i.quantity
+      totalValue += i.price * i.quantity;
 
       return {
         productId: i.productId,
         quantity: i.quantity,
-        price: i.price
-      }
+        price: i.price,
+        distributorId
+      };
 
-    })
+    });
 
     const order = await prisma.order.create({
 
@@ -38,18 +55,18 @@ export const createManualOrder = async (req: TenantRequest, res: Response) => {
         items: true
       }
 
-    })
+    });
 
-    res.json(order)
+    res.json(order);
 
   } catch (error) {
 
-    console.error(error)
+    console.error(error);
 
     res.status(500).json({
       error: "Failed to create manual order"
-    })
+    });
 
   }
 
-}
+};
