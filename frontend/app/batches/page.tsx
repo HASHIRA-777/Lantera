@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react"
 
-const API =
-  "https://opulent-space-spoon-rv96vvwgxgxc569w-5000.app.github.dev/api"
+const API = process.env.NEXT_PUBLIC_API_URL!
 
 export default function BatchesPage() {
 

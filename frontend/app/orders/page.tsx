@@ -12,13 +12,17 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true)
 
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null)
-  const [openMenu, setOpenMenu] = useState<string | null>(null)
+
+  // 🔥 Normalize backend inconsistency
+  const normalizeStatus = (status: string) => {
+    if (status === "pending") return "ORDER_PLACED"
+    return status
+  }
 
   const loadOrders = async () => {
-
     try {
-
       const data = await apiFetch("/orders")
+      console.log("FRONTEND RECEIVED:", data)
 
       if (Array.isArray(data)) {
         setOrders(data)
@@ -30,7 +34,6 @@ export default function OrdersPage() {
     }
 
     setLoading(false)
-
   }
 
   useEffect(() => {
@@ -42,11 +45,10 @@ export default function OrdersPage() {
     let results = [...orders]
 
     if (filter !== "ALL") {
-      results = results.filter(o => o.status === filter)
+      results = results.filter(o => normalizeStatus(o.status) === filter)
     }
 
     if (search) {
-
       const s = search.toLowerCase()
 
       results = results.filter(o =>
@@ -56,7 +58,6 @@ export default function OrdersPage() {
           i.product?.name?.toLowerCase().includes(s)
         )
       )
-
     }
 
     setFiltered(results)
@@ -64,31 +65,32 @@ export default function OrdersPage() {
   }, [search, filter, orders])
 
   const updateStatus = async (id:string,status:string)=>{
+    try {
+      await apiFetch(`/orders/${id}/status`,{
+        method:"PATCH",
+        body:JSON.stringify({status})
+      })
 
-    await apiFetch(`/orders/${id}/status`,{
-      method:"PATCH",
-      body:JSON.stringify({status})
-    })
-
-    loadOrders()
-
+      loadOrders()
+    } catch (err) {
+      console.error(err)
+    }
   }
 
   if (loading) return <p>Loading orders...</p>
 
-  const pending = orders.filter(o=>o.status==="ORDER_PLACED")
-  const approved = orders.filter(o=>o.status==="APPROVED")
-  const rejected = orders.filter(o=>o.status==="REJECTED")
+  const pending = orders.filter(o=>normalizeStatus(o.status)==="ORDER_PLACED")
+  const approved = orders.filter(o=>normalizeStatus(o.status)==="APPROVED")
+  const rejected = orders.filter(o=>normalizeStatus(o.status)==="REJECTED")
 
   return (
 
     <div className="space-y-8">
 
+      {/* HEADER */}
       <div className="flex justify-between items-center">
 
-        <h1 className="text-2xl font-semibold">
-          Orders
-        </h1>
+        <h1 className="text-2xl font-semibold">Orders</h1>
 
         <div className="flex gap-3">
 
@@ -114,6 +116,7 @@ export default function OrdersPage() {
 
       </div>
 
+      {/* STATS */}
       <div className="grid grid-cols-3 gap-4">
 
         <div className="bg-white p-4 border rounded">
@@ -133,6 +136,7 @@ export default function OrdersPage() {
 
       </div>
 
+      {/* ORDER LIST */}
       <div className="space-y-4">
 
         {filtered.map(order => (
@@ -145,7 +149,6 @@ export default function OrdersPage() {
             <div className="flex justify-between">
 
               <div>
-
                 <p className="font-medium">
                   Retailer: {order.retailer?.name}
                 </p>
@@ -157,7 +160,6 @@ export default function OrdersPage() {
                 <p className="text-sm text-slate-500">
                   Total: ₹{order.totalValue}
                 </p>
-
               </div>
 
               <div className="flex gap-2">
@@ -169,8 +171,7 @@ export default function OrdersPage() {
                   View
                 </button>
 
-                {order.status === "ORDER_PLACED" && (
-
+                {normalizeStatus(order.status) === "ORDER_PLACED" && (
                   <>
                     <button
                       onClick={()=>updateStatus(order.id,"APPROVED")}
@@ -186,7 +187,6 @@ export default function OrdersPage() {
                       Reject
                     </button>
                   </>
-
                 )}
 
               </div>
@@ -199,8 +199,34 @@ export default function OrdersPage() {
 
       </div>
 
+      {/* VIEW MODAL */}
+      {selectedOrder && (
+        <div className="fixed top-20 right-10 bg-white border p-4 w-80 shadow-lg z-50">
+
+          <h2 className="font-semibold mb-2">Order Details</h2>
+
+          <p>Retailer: {selectedOrder.retailer?.name}</p>
+          <p>Total: ₹{selectedOrder.totalValue}</p>
+
+          <div className="mt-2 space-y-1">
+            {selectedOrder.items?.map((item:any)=>(
+              <div key={item.id} className="text-sm">
+                {item.product?.name} × {item.quantity}
+              </div>
+            ))}
+          </div>
+
+          <button
+            onClick={()=>setSelectedOrder(null)}
+            className="mt-3 text-sm text-blue-600"
+          >
+            Close
+          </button>
+
+        </div>
+      )}
+
     </div>
 
   )
-
 }

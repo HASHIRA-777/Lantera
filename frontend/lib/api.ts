@@ -1,5 +1,5 @@
-export const API_URL =
-  "https://opulent-space-spoon-rv96vvwgxgxc569w-5000.app.github.dev/api"
+export const API_URL = 
+ "https://effective-capybara-jw67ww95794hqxwx-5000.app.github.dev/api"
 
 export const apiFetch = async (path: string, options: RequestInit = {}) => {
 
